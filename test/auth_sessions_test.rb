@@ -88,7 +88,8 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
         sign_in
         get "/"
         assert_select ".shell-session-name", text: "jim"
-        assert_select ".shell-session-panel a[href='https://auth.harvj.com/account?client_id=#{host}']"
+        assert_select ".shell-session-panel a[href='https://auth.harvj.com/account?client_id=#{host}']", text: "User Profile"
+        assert_select ".shell-session-panel a .shell-user-icon[aria-hidden=true]"
         assert_select ".shell-applications[hidden] li", count: 0
         assert_includes response.headers["Cache-Control"], "no-store"
       end
