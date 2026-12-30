@@ -69,3 +69,9 @@
   --harvj-dropdown-inverse:var(--surface);
   --harvj-dropdown-line:color-mix(in srgb, var(--ink) 60%, var(--surface));
 }
+
+@media (max-width:700px) {
+  header:has(nav[data-enhanced]):has(.shell-session) { position:relative; }
+  header:has(nav[data-enhanced]) .shell-session { position:static; }
+  header:has(nav[data-enhanced]) .shell-session-panel { right:max(28px, env(safe-area-inset-right)); }
+}
