@@ -75,7 +75,7 @@
   inset-inline-start:50%;
   transform:translateX(-50%);
   box-sizing:border-box;
-  border:1.5px solid currentColor;
+  background:currentColor;
 }
 .harvj-account-dropdown .shell-user-icon::before {
   inset-block-start:1px;
