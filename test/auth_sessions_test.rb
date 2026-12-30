@@ -168,6 +168,24 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       assert_select ".shell-session", count: 0
     end
 
+    test "selected v4 uses only the pinned snapshot and maps verified canonical entries to OIDC" do
+      manifest = "a" * 64
+      @config.shell_registry = ShellRegistry.new(@root.join("registry.json").to_s, v4_manifest: manifest)
+      sign_in
+      context = ContinuumSession.sole.shell_context
+      write_registry(1, %w[muzeum continuum-engine continuum], version: "4.0.0", manifest: "b" * 64)
+      destinations(context)
+      assert_equal [], response.parsed_body.fetch("destinations")
+
+      write_registry(2, %w[muzeum continuum-engine continuum], version: "4.0.0", manifest:)
+      destinations(context)
+      rows = response.parsed_body.fetch("destinations")
+      assert_equal %w[muzeum continuum-engine], rows.pluck("id")
+      refute rows.first.key?("entry_url")
+      assert_equal "https://funding.harvj.com/", rows.last.fetch("canonical_url")
+      assert_equal "https://funding.harvj.com/login", rows.last.fetch("entry_url")
+    end
+
     test "session expiry, replacement context and CSRF-protected local logout" do
       sign_in
       old_context = ContinuumSession.sole.shell_context
@@ -320,14 +338,14 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       get "/shell/destinations", headers: { "X-Continuum-Shell" => context }
     end
 
-    def write_registry(sequence, ids)
+    def write_registry(sequence, ids, version: "1.3.0", manifest: nil)
       hosts = { "continuum" => "library.harvj.com", "muzeum" => "muzeum.fm", "continuum-engine" => "funding.harvj.com" }
       entries = ids.map do |id|
         { id:, name: id, canonical_url: "https://#{hosts.fetch(id)}/", availability: "production" }
       end
-      registry = { schema_version: 1, specification_version: "1.3.0", applications: entries }
+      registry = { schema_version: 1, specification_version: version, applications: entries }
       raw = registry.to_json
-      @root.join("registry.json").write({ format_version: 1, sequence:, specification_version: "1.3.0",
+      @root.join("registry.json").write({ format_version: 1, sequence:, specification_version: version, manifest_sha256: manifest,
         registry_sha256: Digest::SHA256.hexdigest(raw), registry_json: raw, registry: }.to_json)
     end
   end

@@ -55,7 +55,13 @@ async function refreshDestinations() {
       const link = document.createElement("a");
       const url = new URL(destination.canonical_url);
       if (url.protocol !== "https:" || typeof destination.name !== "string") throw new Error("Invalid destination");
-      link.href = url.href;
+      if (destination.entry_url) {
+        const entry = new URL(destination.entry_url);
+        if (entry.href !== url.href + "login") throw new Error("Invalid authenticated entry");
+        link.href = entry.href;
+      } else {
+        link.href = url.href;
+      }
       if (iconIds.has(destination.id)) {
         const icon = document.createElement("img");
         icon.className = "shell-application-icon";

@@ -4,5 +4,5 @@ Rails.application.config.to_prepare do
   registration = config.auth_registrations[IntelligenceContent::HOST]
   config.intelligence_content = IntelligenceContent.new(registration:, logger: Rails.logger) if registration
   config.auth_provider = ->(registration) { ContinuumAuth.new(registration) }
-  config.shell_registry = ShellRegistry.new(ENV["CONTINUUM_SHELL_REGISTRY"])
+  config.shell_registry = ShellRegistry.new(ENV["CONTINUUM_SHELL_REGISTRY"], v4_manifest: ENV["CONTINUUM_SHELL_V4_MANIFEST"])
 end

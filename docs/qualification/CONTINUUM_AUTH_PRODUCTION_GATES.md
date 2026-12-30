@@ -80,6 +80,23 @@ verified cache across releases. Run the additive Continuum migration
 before enabling any registration; rollback can retain these tables.
 Never include credentials or a production session dump in release evidence.
 
+## Explicit Shell v4 selection
+
+Keep `CONTINUUM_SHELL_V4_MANIFEST` unset for the existing verified v1 cache.
+For v4, the protected verifier must first verify the immutable 4.0.0
+publication against the pinned Infrastructure key. Supply the resulting
+manifest SHA-256 in `CONTINUUM_SHELL_V4_MANIFEST` and install the verifier-owned
+v4 snapshot through the existing cache boundary. A v4 process reads only the
+matching v4 snapshot. Library still omits its own registered identity and
+intersects all displayed destinations with affirmative grants. With a v4
+snapshot, the registered Continuum Engine and two Gaming origins use their
+approved OIDC entry paths.
+
+Qualify this selection with the project's normal protected release evidence.
+The default live registry refresh follows the mandatory pointer and cannot
+supply a separately selected v4 snapshot. Align the protected cache producer
+with the exact approved v4 selection before enabling it.
+
 ## Requested Infrastructure decisions
 
 1. Approve or decline the owner-requested anonymous header for
