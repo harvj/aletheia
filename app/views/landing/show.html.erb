@@ -74,7 +74,7 @@
         </article>
       <% end %>
     </main>
-    <footer data-art-role="bottom"><span>© <%= Date.current.year %> <%= link_to "Jim Harvey", "https://harvj.com" %></span>
+    <footer data-art-role="bottom"><span>© <%= Date.current.year %> <%= link_to @footer_credit, "https://harvj.com" %></span>
       <span class="release-version">Continuum <%= @release_label %></span></footer>
   </body>
 </html>

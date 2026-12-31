@@ -83,17 +83,25 @@ class LandingTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
-  test "the footer rolls over the calendar year while keeping the running version" do
-    version = Rails.application.config.x.version
-    travel_to Time.utc(2027, 1, 1, 12) do
-      LandingController::SECTIONS.each do |section|
-        host! "#{section}.harvj.com"
-        get "/"
-        assert_response :success
-        assert_select "footer", text: "© 2027 Jim Harvey Continuum v#{version}"
-        assert_select "footer a[href='https://harvj.com']", text: "Jim Harvey"
+  test "the v4 footer rolls over the calendar year while keeping the running version" do
+    config = Rails.application.config.x
+    previous = config.shell_registry
+    config.shell_registry = ShellRegistry.new(nil, v4_manifest: "a" * 64)
+
+    [Time.utc(2026, 12, 31, 23, 59), Time.utc(2027, 1, 1, 0, 1)].each do |time|
+      travel_to time do
+        LandingController::SECTIONS.each do |section|
+          host! "#{section}.harvj.com"
+          get "/"
+          assert_response :success
+          assert_equal "no-store", response.headers["Cache-Control"]
+          assert_select "footer", text: "© #{time.year} harvj Continuum v#{config.version}"
+          assert_select "footer a[href='https://harvj.com']", text: "harvj"
+        end
       end
     end
+  ensure
+    config.shell_registry = previous
   end
 
   test "only Network exposes appearance and only for a complete verified pair" do

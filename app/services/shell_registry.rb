@@ -20,6 +20,10 @@ class ShellRegistry
     @sequence = 0
   end
 
+  def v4_selected?
+    @v4_manifest.is_a?(String) && @v4_manifest.match?(/\A[a-f0-9]{64}\z/)
+  end
+
   def destinations(ids)
     @mutex.synchronize do
       refresh
@@ -68,7 +72,7 @@ class ShellRegistry
     return false unless version.is_a?(String)
     return version.match?(/\A1\.\d+\.\d+\z/) if @v4_manifest.nil?
 
-    version == "4.0.0" && @v4_manifest.match?(/\A[a-f0-9]{64}\z/) &&
+    version == "4.0.0" && v4_selected? &&
       data["manifest_sha256"] == @v4_manifest
   end
 
