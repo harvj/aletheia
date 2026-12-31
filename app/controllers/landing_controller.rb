@@ -14,6 +14,7 @@ class LandingController < ActionController::Base
     @page_title = @managed_content&.title || @section.capitalize
     config = Rails.application.config.x
     @release_label = config.release_identity&.label || "v#{config.version}"
+    @footer_credit = config.shell_registry&.v4_selected? ? "harvj" : "Jim Harvey"
     @auth_session = resolve_session
     @auth_registration = session_registration(@auth_session) if @auth_session
     snapshot = artwork.snapshot
