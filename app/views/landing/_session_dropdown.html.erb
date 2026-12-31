@@ -4,12 +4,13 @@
     <span class="shell-session-name"><%= auth_session.username || "Signed in" %></span>
     <span class="shell-session-chevron" aria-hidden="true"></span>
   </summary>
-  <div class="shell-session-panel">
-    <section class="shell-applications" hidden aria-label="Applications">
-      <p>Applications</p>
+  <div class="shell-session-panel harvj-account-dropdown">
+    <section class="shell-applications" data-shell-applications hidden aria-label="Applications">
       <ul></ul>
     </section>
-    <%= link_to "Account Settings", "#{ContinuumAuth::ISSUER}/account?#{URI.encode_www_form(client_id: registration.id)}" %>
+    <%= link_to "#{ContinuumAuth::ISSUER}/account?#{URI.encode_www_form(client_id: registration.id)}" do %>
+      <span class="shell-user-icon" aria-hidden="true"></span>User Profile
+    <% end %>
     <%= button_to "Log Out", "/logout", method: :post %>
   </div>
 </details>

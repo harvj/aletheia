@@ -61,3 +61,17 @@
   .shell-session { justify-self: end; grid-row: 1; grid-column: 2; max-width: 100%; }
   .shell-session-panel { width: min(300px, calc(100vw - 2 * max(28px, env(safe-area-inset-left), env(safe-area-inset-right)))); }
 }
+
+.shell-session-panel.harvj-account-dropdown {
+  --harvj-font:"DM Sans", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+  --harvj-dropdown-surface:color-mix(in srgb, var(--surface) 94%, transparent);
+  --harvj-dropdown-ink:var(--ink);
+  --harvj-dropdown-inverse:var(--surface);
+  --harvj-dropdown-line:color-mix(in srgb, var(--ink) 60%, var(--surface));
+}
+
+@media (max-width:700px) {
+  header:has(nav[data-enhanced]):has(.shell-session) { position:relative; }
+  header:has(nav[data-enhanced]) .shell-session { position:static; }
+  header:has(nav[data-enhanced]) .shell-session-panel { right:max(28px, env(safe-area-inset-right)); }
+}

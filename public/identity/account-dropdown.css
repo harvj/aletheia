@@ -1,0 +1,97 @@
+/* harvj shared Shell account dropdown. Consumers supply only palette tokens. */
+.harvj-account-dropdown.harvj-account-dropdown {
+  box-sizing:border-box;
+  inline-size:min(19rem, calc(100vw - 3.5rem));
+  max-block-size:calc(100dvh - 105px);
+  overflow-y:auto;
+  padding:10px 12px;
+  border:1px solid var(--harvj-dropdown-line, #526d78);
+  border-radius:12px;
+  background:var(--harvj-dropdown-surface, rgb(250 251 247 / 94%));
+  color:var(--harvj-dropdown-ink, #243b44);
+  backdrop-filter:blur(8px);
+  text-shadow:none;
+  font:500 .875rem/1.3 var(--harvj-font, system-ui, sans-serif);
+}
+.harvj-account-dropdown.harvj-account-dropdown :is(a, button) {
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:.625rem;
+  inline-size:100%;
+  min-block-size:44px;
+  margin:0;
+  padding:7px 8px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+  text-align:start;
+  text-decoration:none;
+  box-shadow:none;
+  cursor:pointer;
+}
+.harvj-account-dropdown.harvj-account-dropdown :is(a,button):is(:hover,:focus-visible) {
+  background:var(--harvj-dropdown-ink, #243b44);
+  color:var(--harvj-dropdown-inverse, #fafbf7);
+  filter:none;
+}
+.harvj-account-dropdown.harvj-account-dropdown :is(a,button):focus-visible {
+  outline:2px solid var(--harvj-dropdown-ink, #243b44);
+  outline-offset:2px;
+}
+.harvj-account-dropdown [data-shell-applications]:not([hidden]), .harvj-account-dropdown .shell-destinations:not([hidden]) {
+  padding-block-end:6px;
+  margin-block-end:6px;
+  border-block-end:1px solid var(--harvj-dropdown-line, #526d78);
+}
+.harvj-account-dropdown [data-shell-applications][hidden], .harvj-account-dropdown .shell-destinations[hidden] {
+  display:none;
+}
+.harvj-account-dropdown.harvj-account-dropdown :is(form, .shell-logout) {
+  margin-block-start:6px;
+  padding-block-start:6px;
+  border-block-start:1px solid var(--harvj-dropdown-line, #526d78);
+}
+.harvj-account-dropdown .shell-application-icon, .harvj-account-dropdown .shell-destinations img {
+  inline-size:1rem;
+  block-size:1rem;
+  flex:none;
+  object-fit:contain;
+}
+/* The same person glyph identifies the centralized Auth experience. */
+.harvj-account-dropdown .shell-user-icon {
+  inline-size:1rem;
+  block-size:1rem;
+  flex:none;
+  position:relative;
+}
+.harvj-account-dropdown .shell-user-icon::before,
+.harvj-account-dropdown .shell-user-icon::after {
+  content:"";
+  position:absolute;
+  inset-inline-start:50%;
+  transform:translateX(-50%);
+  box-sizing:border-box;
+  background:currentColor;
+}
+.harvj-account-dropdown .shell-user-icon::before {
+  inset-block-start:1px;
+  inline-size:6px;
+  block-size:6px;
+  border-radius:50%;
+}
+.harvj-account-dropdown .shell-user-icon::after {
+  inset-block-end:1px;
+  inline-size:12px;
+  block-size:7px;
+  border-radius:50% 50% 2px 2px;
+}
+@media (forced-colors:active) {
+  .harvj-account-dropdown.harvj-account-dropdown { background:Canvas; color:CanvasText; border-color:CanvasText; }
+  .harvj-account-dropdown.harvj-account-dropdown :is(a,button):is(:hover,:focus-visible) {
+    background:Highlight; color:HighlightText; outline-color:Highlight;
+  }
+}

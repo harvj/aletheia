@@ -6,8 +6,15 @@ class ShellRegistry
   MAX_BYTES = 1024 * 1024
   EXCLUDED = %w[auth infrastructure site-art staging].freeze
 
-  def initialize(path)
+  V4_ENTRY_ROOTS = {
+    "remote-gaming" => "https://gaming.harvj.com/",
+    "remote-gaming-development" => "https://dev-gaming.harvj.com/",
+    "continuum-engine" => "https://funding.harvj.com/"
+  }.freeze
+
+  def initialize(path, v4_manifest: nil)
     @path = path
+    @v4_manifest = v4_manifest
     @mutex = Mutex.new
     @entries = [].freeze
     @sequence = 0
@@ -28,7 +35,7 @@ class ShellRegistry
     data = JSON.parse(File.binread(@path, MAX_BYTES + 1), allow_duplicate_key: false)
     return unless data.is_a?(Hash) && data["format_version"].eql?(1) &&
       data["sequence"].is_a?(Integer) && data["sequence"] > @sequence &&
-      data["specification_version"].is_a?(String) && data["specification_version"].match?(/\A1\.\d+\.\d+\z/)
+      supported_publication?(data)
 
     raw = data["registry_json"]
     return unless raw.is_a?(String) && raw.bytesize <= MAX_BYTES && Digest::SHA256.hexdigest(raw) == data["registry_sha256"]
@@ -42,11 +49,27 @@ class ShellRegistry
       entries.pluck("id").uniq.size == entries.size && entries.pluck("canonical_url").uniq.size == entries.size
 
     @entries = entries.filter_map do |entry|
-      entry.slice("id", "name", "canonical_url").transform_values(&:freeze).freeze if entry["availability"] == "production"
+      next unless entry["availability"] == "production"
+
+      destination = entry.slice("id", "name", "canonical_url")
+      root = destination.fetch("canonical_url")
+      if data["specification_version"] == "4.0.0" && V4_ENTRY_ROOTS[destination.fetch("id")] == root
+        destination["entry_url"] = root + "login"
+      end
+      destination.transform_values(&:freeze).freeze
     end.freeze
     @sequence = data["sequence"]
   rescue SystemCallError, JSON::ParserError, URI::Error, IOError, ArgumentError
     # Retain the most recent valid snapshot when the publisher is unavailable.
+  end
+
+  def supported_publication?(data)
+    version = data["specification_version"]
+    return false unless version.is_a?(String)
+    return version.match?(/\A1\.\d+\.\d+\z/) if @v4_manifest.nil?
+
+    version == "4.0.0" && @v4_manifest.match?(/\A[a-f0-9]{64}\z/) &&
+      data["manifest_sha256"] == @v4_manifest
   end
 
   def valid_entry?(entry)
