@@ -1,23 +1,35 @@
 # Aletheia status
 
-## Aletheia repository and Rails identity migration
+## Aletheia v0.4.0 in production
 
-The existing [GitHub repository](https://github.com/harvj/aletheia) was renamed
-in place. Repository ID `1438826481` and protected `main` were verified after
-the rename. The three production hosts still report v0.3.2 and the production
-release pointer targets `7a6f57e4a42f024f80563005a556dbf42654b799`.
-[Issue #11](https://github.com/harvj/aletheia/issues/11) tracks the remaining
-[identity cutover](ALETHEIA_IDENTITY_MIGRATION.md).
+Network, Library, and Intelligence serve [Aletheia v0.4.0](https://github.com/harvj/aletheia/releases/tag/v0.4.0)
+at source `6f486fa43b85b5453ab91121fea028614d3abfb1` on Ruby 3.4.13.
+The deployed and published archive SHA-256 is
+`3648a4ae59d4db792b1cdff7286aec23be3668c45cd5f633c8fd14f823af32a5`.
+The in-place GitHub rename preserved repository ID `1438826481`.
+[Issue #11](https://github.com/harvj/aletheia/issues/11) and the
+[identity inventory](ALETHEIA_IDENTITY_MIGRATION.md) record deferred changes.
 
-The v0.4.0 candidate targets Ruby 3.4.13 and renames the authentication
-tables. The guarded activation now applies that migration and reverses it
-when it falls back to v0.3.2. It is not deployed. Installing Ruby 3.4.13
-beside 3.4.12, the version-selecting service unit and the updated activation
-command are prerequisites.
+The first activation attempt automatically restored v0.3.2 and its
+authentication table names after the process-directory check failed during
+startup. [PR #14](https://github.com/harvj/aletheia/pull/14) added bounded
+startup polling. The helper installed for the successful retry came from
+protected-main commit `22f7aaed3f905c854a208216b58c573735cd7f77` and
+matched SHA-256 `914bbed9ecd53fb1839b0381ea392be5e336db796908ad279e4068cbd6f5ad65`.
+Original table ownership, installed REL-01, archive check-only, and a fresh
+database dump passed before the retry. The activation migrated the tables
+and started the approved release.
 
-The candidate accepts Aletheia artwork keys and falls back to the legacy
-keys in the same snapshot. Site Art publication and signed Shell
-qualification are pending.
+Direct sign-in, authenticated site-to-site navigation, logout, anonymous
+pages, health probes, artwork digests, and the v0.4.0 footer passed on all
+three hosts. Neighboring HTTP responses and failed-unit baselines matched.
+The production v4 manifest and registry matched the verified signed inputs.
+The missing v4 footer exception remains an open advisory finding.
+The existing registry refresh failure stayed at baseline. Site Art's
+Aletheia aliases are tracked in [Site Art #10](https://github.com/harvj/site-art/pull/10).
+The serving artwork resolved with the Continuum keys at release verification.
+The v2 verifier bug is tracked separately in
+[Infrastructure #139](https://github.com/harvj/infrastructure/issues/139).
 
 ## v0.3.0 Intelligence content
 
