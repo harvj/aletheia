@@ -135,9 +135,35 @@ def switch(release, previous):
 
 
 def verify_running(release):
-    pid = run("systemctl", "show", "continuum.service", "-p", "MainPID", "--value")
-    if not pid.isdigit() or Path(f"/proc/{pid}/cwd").resolve(strict=True) != release:
-        raise ValueError("Continuum running release differs")
+    import time
+
+    deadline = time.monotonic() + 15
+    pid, observed = "", None
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            pid = subprocess.check_output(
+                ("systemctl", "show", "continuum.service", "-p", "MainPID", "--value"),
+                text=True, timeout=remaining,
+            ).strip()
+        except subprocess.TimeoutExpired:
+            break
+
+        observed = None
+        if pid.isdigit() and pid != "0":
+            try:
+                observed = Path(f"/proc/{pid}/cwd").resolve(strict=True)
+            except (FileNotFoundError, ProcessLookupError):
+                pass
+        if observed == release:
+            break
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(0.1, remaining))
+    if observed != release:
+        raise ValueError(
+            f"Continuum running release differs: MainPID={pid or '<empty>'}, "
+            f"observed={observed or '<unavailable>'}, expected={release}"
+        )
     for endpoint in ("up", "ready"):
         run("curl", "-fsS", "--max-time", "5", "--retry", "5", "--retry-all-errors",
             "-H", "Host: network.harvj.com", f"http://127.0.0.1:4310/{endpoint}")

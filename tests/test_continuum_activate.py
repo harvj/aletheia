@@ -18,6 +18,70 @@ def load():
     return module
 
 
+class VerifyRunningTest(unittest.TestCase):
+    def setUp(self):
+        self.activate = load()
+        self.release = Path("/releases/expected")
+        self.other = Path("/releases/other")
+        self.elapsed = 0.0
+        self.addCleanup(mock.patch.stopall)
+        mock.patch("time.monotonic", side_effect=lambda: self.elapsed).start()
+        mock.patch("time.sleep", side_effect=self.advance).start()
+        self.main_pid = mock.patch.object(subprocess, "check_output").start()
+        self.proc_path = mock.patch.object(self.activate, "Path").start()
+        self.resolve = self.proc_path.return_value.resolve
+        self.probe = mock.patch.object(self.activate, "run").start()
+
+    def advance(self, seconds):
+        self.assertGreater(seconds, 0)
+        self.assertLessEqual(seconds, 0.1)
+        self.elapsed += seconds
+
+    def assert_probed(self):
+        self.assertEqual([
+            mock.call("curl", "-fsS", "--max-time", "5", "--retry", "5", "--retry-all-errors",
+                      "-H", "Host: network.harvj.com", f"http://127.0.0.1:4310/{endpoint}")
+            for endpoint in ("up", "ready")
+        ], self.probe.call_args_list)
+
+    def test_waits_for_expected_directory(self):
+        self.main_pid.return_value = "123\n"
+        self.resolve.side_effect = [self.other, self.release]
+        self.activate.verify_running(self.release)
+        self.assertEqual(2, self.main_pid.call_count)
+        self.assertEqual(0.1, self.elapsed)
+        self.assert_probed()
+
+    def test_waits_for_missing_main_pid(self):
+        self.main_pid.side_effect = ["0\n", "\n", "456\n"]
+        self.resolve.return_value = self.release
+        self.activate.verify_running(self.release)
+        self.assertEqual(3, self.main_pid.call_count)
+        self.proc_path.assert_called_once_with("/proc/456/cwd")
+        self.resolve.assert_called_once_with(strict=True)
+        self.assert_probed()
+
+    def test_rereads_main_pid_if_process_exits(self):
+        self.main_pid.side_effect = ["123\n", "456\n", "789\n"]
+        self.resolve.side_effect = [FileNotFoundError(), ProcessLookupError(), self.release]
+        self.activate.verify_running(self.release)
+        self.assertEqual([
+            mock.call("/proc/123/cwd"), mock.call("/proc/456/cwd"), mock.call("/proc/789/cwd"),
+        ], self.proc_path.call_args_list)
+        self.assert_probed()
+
+    def test_wrong_directory_fails_at_deadline(self):
+        self.main_pid.return_value = "123\n"
+        self.resolve.return_value = self.other
+        with self.assertRaisesRegex(
+            ValueError, r"MainPID=123, observed=/releases/other, expected=/releases/expected",
+        ):
+            self.activate.verify_running(self.release)
+        self.assertAlmostEqual(15, self.elapsed)
+        self.assertGreaterEqual(self.main_pid.call_count, 150)
+        self.probe.assert_not_called()
+
+
 class ActivationSwitchTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
