@@ -79,8 +79,12 @@ original paths and ownership, point the isolated release to the restored
 storage, then verify attachment data and checksums. Escrow production secrets
 separately. Site Art backs up its own publication tree.
 
-For application rollback, switch `current` to the prior verified release,
-restart only `continuum.service`, and recheck both probes and all three hosts.
+Prefer a corrected forward release after a completed activation. If application
+rollback is needed, run the guarded activation below for the prior
+verified release. It reverses newer migrations using the serving release, so
+retain that release. Do not switch `current` by hand between releases with
+different migrations: both probes pass on the wrong tables while sign-in
+fails. Recheck both probes, sign-in and all three hosts.
 For v0.2.0, rehearse the additive authentication migration against a
 disposable database before authorization. Apply it to Continuum's database
 under the approved migration procedure before enabling Auth registrations.
@@ -110,5 +114,14 @@ sudo /usr/local/sbin/continuum-activate "$candidate_sha" "$archive_sha256" "$arc
 
 Use `--check-only` to verify a staged archive and tree without changing
 the pointer, restarting the service, or creating a promotion receipt.
-For a release requiring an existing separately controlled migration, run this
-check before the migration and retain the normal migration and backup checks.
+The command compares the newest migration in the serving and staged releases.
+When they differ, it stops the service, migrates the database as the
+`continuum` account, and then switches the pointer. All three hosts are
+unavailable from the stop until the staged release starts. If any step fails,
+it stops the service, migrates back, and restores the previous release. If
+migrating back fails, it leaves the service stopped for the operator. Take and
+verify a database backup, and run `--check-only`, before activating such a
+release. The `continuum` role must own the tables being migrated.
+
+Install this version of the command before activating a release with a new
+migration. An earlier installed copy switches the pointer without migrating.

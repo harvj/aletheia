@@ -1,8 +1,5 @@
 class AletheiaSession < ActiveRecord::Base
-  # v0.3.2 must be able to resume on this schema. See docs/ALETHEIA_IDENTITY_MIGRATION.md.
-  self.table_name = "continuum_sessions"
-
-  has_many :aletheia_session_handles, foreign_key: :continuum_session_id, inverse_of: :aletheia_session
+  has_many :aletheia_session_handles
 
   def self.for_cookie(host, digest)
     active = where(active: true).where("expires_at > ?", Time.current)

@@ -9,10 +9,11 @@ release pointer targets `7a6f57e4a42f024f80563005a556dbf42654b799`.
 [Issue #11](https://github.com/harvj/aletheia/issues/11) tracks the remaining
 [identity cutover](ALETHEIA_IDENTITY_MIGRATION.md).
 
-The v0.4.0 candidate targets Ruby 3.4.13 and keeps the existing authentication
-tables, so the guarded activation can fall back to v0.3.2 without a database
-change. It is not deployed. Installing Ruby 3.4.13 beside 3.4.12 and the
-version-selecting service unit are prerequisites for activation.
+The v0.4.0 candidate targets Ruby 3.4.13 and renames the authentication
+tables. The guarded activation now applies that migration and reverses it
+when it falls back to v0.3.2. It is not deployed. Installing Ruby 3.4.13
+beside 3.4.12, the version-selecting service unit and the updated activation
+command are prerequisites.
 
 ## v0.3.0 Intelligence content
 
