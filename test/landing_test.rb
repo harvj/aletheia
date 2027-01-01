@@ -104,6 +104,19 @@ class LandingTest < ActionDispatch::IntegrationTest
     config.shell_registry = previous
   end
 
+  test "Aletheia artwork takes precedence over the legacy key in the same snapshot" do
+    host! "library.harvj.com"
+    current = svg_record("ivory")
+    legacy = svg_record("navy")
+    assert_manifest("aletheia.library_background" => current, "continuum.library_background" => legacy)
+
+    get "/"
+    assert_response :success
+    assert_select "img.background[src='/background/#{current.fetch("sha256")}']", count: 1
+    get "/background/#{current.fetch("sha256")}"
+    assert_response :success
+  end
+
   test "only Network exposes appearance and only for a complete verified pair" do
     light = svg_record("ivory").merge("foreground" => "dark")
     dark = svg_record("navy").merge("foreground" => "light")
