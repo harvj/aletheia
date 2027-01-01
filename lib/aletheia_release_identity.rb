@@ -4,9 +4,9 @@ require "find"
 require "json"
 require "openssl"
 require "time"
-require_relative "continuum_version"
+require_relative "aletheia_version"
 
-module ContinuumReleaseIdentity
+module AletheiaReleaseIdentity
   class Invalid < StandardError; end
 
   COMMIT = /\A[0-9a-f]{40}\z/
@@ -55,7 +55,7 @@ module ContinuumReleaseIdentity
       %w[development candidate].include?(actual) && (!kind || actual == kind) &&
       record["source_sha"].is_a?(String) && COMMIT.match?(record["source_sha"]) &&
       record["artifact_sha256"].is_a?(String) && DIGEST.match?(record["artifact_sha256"]) &&
-      record["target_version"].is_a?(String) && ContinuumVersion::FORMAT.match?(record["target_version"]) &&
+      record["target_version"].is_a?(String) && AletheiaVersion::FORMAT.match?(record["target_version"]) &&
       !record["target_version"].end_with?("\n"), "Invalid exact-artifact identity")
     number = record["candidate_number"]
     require!(actual != "candidate" || (number.is_a?(Integer) && number.positive?), "Invalid candidate number")
@@ -112,16 +112,16 @@ module ContinuumReleaseIdentity
     def initialize(root:, store:, trust_key:, packaged_version:, clock: -> { Time.now }, logger: nil)
       @root = File.realpath(root)
       @store = File.realpath(store)
-      @key = ContinuumReleaseIdentity.key(trust_key)
+      @key = AletheiaReleaseIdentity.key(trust_key)
       @clock = clock
       @logger = logger
       @mutex = Mutex.new
-      binding = ContinuumReleaseIdentity.read(File.join(@root, BINDING), @key)
-      ContinuumReleaseIdentity.fields!(binding, %w[schema_version kind path tree_sha256 identity])
-      @identity = ContinuumReleaseIdentity.identity!(binding["identity"]).transform_values(&:freeze).freeze
-      ContinuumReleaseIdentity.require!(binding["schema_version"].eql?(1) && binding["kind"] == "launch" &&
+      binding = AletheiaReleaseIdentity.read(File.join(@root, BINDING), @key)
+      AletheiaReleaseIdentity.fields!(binding, %w[schema_version kind path tree_sha256 identity])
+      @identity = AletheiaReleaseIdentity.identity!(binding["identity"]).transform_values(&:freeze).freeze
+      AletheiaReleaseIdentity.require!(binding["schema_version"].eql?(1) && binding["kind"] == "launch" &&
         binding["path"] == @root && @identity["target_version"] == packaged_version &&
-        binding["tree_sha256"] == ContinuumReleaseIdentity.tree_digest(@root), "Release tree does not match its launch binding")
+        binding["tree_sha256"] == AletheiaReleaseIdentity.tree_digest(@root), "Release tree does not match its launch binding")
       version = @identity.fetch("target_version")
       @initial = @identity["kind"] == "development" ? "v#{version}-dev" : "v#{version}-rc.#{@identity.fetch('candidate_number')}"
       @receipt = File.join(@store, "published", "#{version}.json") if @identity["kind"] == "candidate"
@@ -134,8 +134,8 @@ module ContinuumReleaseIdentity
         return @published if @published
 
         begin
-          receipt = ContinuumReleaseIdentity.receipt!(ContinuumReleaseIdentity.read(@receipt, @key), now: @clock.call)
-          ContinuumReleaseIdentity.require!(receipt["candidate"] == @identity, "Publication receipt belongs to another artifact")
+          receipt = AletheiaReleaseIdentity.receipt!(AletheiaReleaseIdentity.read(@receipt, @key), now: @clock.call)
+          AletheiaReleaseIdentity.require!(receipt["candidate"] == @identity, "Publication receipt belongs to another artifact")
           @published = receipt.fetch("final_version").freeze
         rescue Errno::ENOENT
           @initial

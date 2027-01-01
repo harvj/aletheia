@@ -34,7 +34,7 @@ class LandingTest < ActionDispatch::IntegrationTest
     host! "intelligence.harvj.com"
     get "/"
     assert_response :ok
-    assert_select "title", text: "<Natural> Intelligence · Continuum"
+    assert_select "title", text: "<Natural> Intelligence · Aletheia"
     assert_select "nav [aria-current=page]", text: "<Natural> Intelligence"
     assert_select "main article.intelligence-content-quote blockquote", text: "Fixture quotation."
     assert_select "main article blockquote + p", text: "— Attribution"
@@ -47,11 +47,11 @@ class LandingTest < ActionDispatch::IntegrationTest
     page = page.with(presentation: nil, markdown: nil)
     get "/"
     assert_select "main article", count: 0
-    assert_select "title", text: "<Natural> Intelligence · Continuum"
+    assert_select "title", text: "<Natural> Intelligence · Aletheia"
 
     host! "library.harvj.com"
     get "/"
-    assert_select "title", text: "Library · Continuum"
+    assert_select "title", text: "Library · Aletheia"
     assert_select "main article", count: 0
   ensure
     config.intelligence_content = previous
@@ -74,7 +74,7 @@ class LandingTest < ActionDispatch::IntegrationTest
       assert_select "main", text: ""
       assert_select "main *", count: 0
       assert_select 'link[rel=icon][type="image/svg+xml"][sizes=any][href="/favicon/neutral.svg"]', count: 1
-      assert_select "footer", text: "© #{Date.current.year} Jim Harvey Continuum v#{ContinuumVersion.read}"
+      assert_select "footer", text: "© #{Date.current.year} Jim Harvey Aletheia v#{AletheiaVersion.read}"
     end
     get "/up"
     assert_response :success
@@ -95,7 +95,7 @@ class LandingTest < ActionDispatch::IntegrationTest
           get "/"
           assert_response :success
           assert_equal "no-store", response.headers["Cache-Control"]
-          assert_select "footer", text: "© #{time.year} harvj Continuum v#{config.version}"
+          assert_select "footer", text: "© #{time.year} harvj Aletheia v#{config.version}"
           assert_select "footer a[href='https://harvj.com']", text: "harvj"
         end
       end
@@ -395,7 +395,7 @@ class LandingTest < ActionDispatch::IntegrationTest
   end
 
   test "readiness checks Postgres when a test database is configured" do
-    skip "Set CONTINUUM_TEST_POSTGRES=1 to test database readiness" unless ENV["CONTINUUM_TEST_POSTGRES"] == "1"
+    skip "Set ALETHEIA_TEST_POSTGRES=1 to test database readiness" unless ENV["ALETHEIA_TEST_POSTGRES"] == "1"
 
     get "/ready"
     assert_response :success

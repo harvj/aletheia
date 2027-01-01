@@ -1,4 +1,13 @@
-# Continuum status
+# Aletheia status
+
+## Aletheia repository and Rails identity migration
+
+The existing [GitHub repository](https://github.com/harvj/aletheia) was renamed
+in place. Repository ID `1438826481` and protected `main` were verified after
+the rename. The three production hosts still report v0.3.2 and the production
+release pointer targets `7a6f57e4a42f024f80563005a556dbf42654b799`.
+[Issue #11](https://github.com/harvj/aletheia/issues/11) tracks the remaining
+[identity cutover](ALETHEIA_IDENTITY_MIGRATION.md).
 
 ## v0.3.0 Intelligence content
 

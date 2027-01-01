@@ -2,7 +2,7 @@ require "openid_connect"
 require "net/http"
 require "timeout"
 
-class ContinuumAuth
+class AletheiaAuth
   HOSTS = %w[network.harvj.com library.harvj.com intelligence.harvj.com].freeze
   ISSUER = "https://auth.harvj.com".freeze
   USERNAME = /\A[a-z0-9][a-z0-9_-]{0,31}\z/
@@ -25,21 +25,21 @@ class ContinuumAuth
 
   def self.registrations(raw)
     data = JSON.parse(raw, allow_duplicate_key: false)
-    raise ArgumentError, "Invalid Continuum Auth registrations" unless data.is_a?(Hash)
+    raise ArgumentError, "Invalid Aletheia Auth registrations" unless data.is_a?(Hash)
 
     data.each_with_object({}) do |(host, entry), result|
       unless HOSTS.include?(host) &&
         entry.is_a?(Hash) && entry["client_id"].is_a?(String) && entry["client_id"].present? &&
         entry["client_secret"].is_a?(String) && entry["client_secret"].present? &&
         (entry["required_acr"].nil? || entry["required_acr"].is_a?(String))
-        raise ArgumentError, "Invalid Continuum Auth registration"
+        raise ArgumentError, "Invalid Aletheia Auth registration"
       end
 
       result[host] = Registration.new(host, entry.fetch("client_id"), entry.fetch("client_secret"),
         entry["required_acr"].presence)
     end.freeze
   rescue JSON::ParserError, NoMethodError, TypeError
-    raise ArgumentError, "Invalid Continuum Auth registrations"
+    raise ArgumentError, "Invalid Aletheia Auth registrations"
   end
 
   def initialize(registration)

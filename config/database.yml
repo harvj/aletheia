@@ -5,11 +5,11 @@ default: &default
 
 development:
   <<: *default
-  database: continuum_development
+  database: aletheia_development
 
 test:
   <<: *default
-  database: continuum_test
+  database: aletheia_test
 
 production:
   <<: *default

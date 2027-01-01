@@ -74,7 +74,7 @@ def run(*command):
 
 
 def verify_ancestry(source, checksum):
-    observed = json.loads(run(CHECKER, "harvj/continuum", source, checksum))
+    observed = json.loads(run(CHECKER, "harvj/aletheia", source, checksum))
     if (observed.get("result"), observed.get("source_sha"), observed.get("artifact_sha256")) != (
         "pass", source, checksum
     ):

@@ -1,5 +1,5 @@
 class LandingController < ActionController::Base
-  include ContinuumSessionAccess
+  include AletheiaSessionAccess
   SECTIONS = %w[network library intelligence].freeze
   ARTWORK = %w[background favicon favicon_png].freeze
   NETWORK_MODES = %w[light dark].freeze

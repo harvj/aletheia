@@ -1,15 +1,20 @@
-# Continuum
+# Aletheia
 
-Continuum serves Network, Library and Intelligence from one Rails application
-with PostgreSQL. The three landing pages share navigation and a footer and
-display [published Site Art backgrounds](docs/SITE_ART.md) when available.
-WE R NI and WE R AI are historical publication names.
+Aletheia is one Rails application with PostgreSQL and shared navigation.
+
+- **Network** hosts AI conversation.
+- **Library** hosts writing and philosophical archives.
+- **Intelligence** presents embodied intelligence and symbolic frameworks.
+- **Music** is reserved for original music and playlists.
+
+The three active hosts display [published Site Art backgrounds](docs/SITE_ART.md)
+when available. WE R NI and WE R AI are historical publication names.
 
 Use Ruby 3.4.12 and PostgreSQL locally. Run `bundle install`,
 `bin/rails db:prepare`, and `bin/rails server`. Send a supported host name to
 the local server, for example `curl -H 'Host: network.harvj.com' localhost:3000`.
-Run `bin/rails test`. Set `CONTINUUM_TEST_POSTGRES=1` with a prepared
-`continuum_test` database to exercise database readiness.
+Run `bin/rails test`. Set `ALETHEIA_TEST_POSTGRES=1` with a prepared
+`aletheia_test` database to exercise database readiness.
 
 - [Numbered roadmap](docs/ROADMAP.md)
 - [Status](docs/STATUS.md)

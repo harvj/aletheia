@@ -1,5 +1,5 @@
 class AuthSessionsController < ActionController::Base
-  include ContinuumSessionAccess
+  include AletheiaSessionAccess
   protect_from_forgery with: :exception
   skip_forgery_protection only: %i[prepare bootstrap]
   before_action :private_response
@@ -12,8 +12,8 @@ class AuthSessionsController < ActionController::Base
     reset_session
     browser = SecureRandom.hex(32)
     expires = 5.minutes.from_now
-    ContinuumOidcAttempt.where(host: request.host, expires_at: ...Time.current).delete_all
-    attempt = ContinuumOidcAttempt.create!(host: request.host, client_id: auth_registration.id,
+    AletheiaOidcAttempt.where(host: request.host, expires_at: ...Time.current).delete_all
+    attempt = AletheiaOidcAttempt.create!(host: request.host, client_id: auth_registration.id,
       browser_digest: Digest::SHA256.hexdigest(browser), state: SecureRandom.hex(32),
       nonce: SecureRandom.hex(32), verifier: SecureRandom.urlsafe_base64(64), expires_at: expires)
     write_opaque_cookie(ATTEMPT_COOKIE, browser, expires)
@@ -22,7 +22,7 @@ class AuthSessionsController < ActionController::Base
 
   def prepare
     digest = posted_ticket_digest
-    attempt = ContinuumOidcAttempt.find_by(prepare_digest: digest)
+    attempt = AletheiaOidcAttempt.find_by(prepare_digest: digest)
     return head :bad_request unless attempt
 
     browser = SecureRandom.hex(32)
@@ -31,7 +31,7 @@ class AuthSessionsController < ActionController::Base
       chain = session_hosts(attempt.host)
       unless chain[index] == request.host && request.origin == "https://#{chain[index - 1]}" &&
           attempt.prepare_digest == digest && attempt.prepare_expires_at&.future? && attempt.expires_at.future?
-        raise ContinuumAuth::Invalid
+        raise AletheiaAuth::Invalid
       end
 
       attempt.update!(receiver_bindings: attempt.receiver_bindings.merge(request.host => Digest::SHA256.hexdigest(browser)),
@@ -39,7 +39,7 @@ class AuthSessionsController < ActionController::Base
     end
     write_opaque_cookie(RECEIVER_COOKIE, browser, attempt.expires_at)
     prepare_next_host(attempt)
-  rescue ContinuumAuth::Invalid, ActiveRecord::RecordNotFound
+  rescue AletheiaAuth::Invalid, ActiveRecord::RecordNotFound
     head :bad_request
   end
 
@@ -49,22 +49,22 @@ class AuthSessionsController < ActionController::Base
     browser = cookies[ATTEMPT_COOKIE]
     return head :bad_request unless browser && OPAQUE.match?(browser)
 
-    attempt = ContinuumOidcAttempt.find_by(host: request.host, client_id: auth_registration.id,
+    attempt = AletheiaOidcAttempt.find_by(host: request.host, client_id: auth_registration.id,
       browser_digest: Digest::SHA256.hexdigest(browser))
     return head :bad_request unless attempt
 
     attempt.with_lock do
       unless !attempt.started? && attempt.expires_at.future? &&
-          attempt.receiver_bindings.keys.sort == (ContinuumAuth::HOSTS - [request.host]).sort
-        raise ContinuumAuth::Invalid
+          attempt.receiver_bindings.keys.sort == (AletheiaAuth::HOSTS - [request.host]).sort
+        raise AletheiaAuth::Invalid
       end
 
       attempt.update!(started: true)
     end
     redirect_to auth_provider.authorization_url(attempt), allow_other_host: true
-  rescue ContinuumAuth::Invalid, ActiveRecord::RecordNotFound
+  rescue AletheiaAuth::Invalid, ActiveRecord::RecordNotFound
     head :bad_request
-  rescue ContinuumAuth::Unavailable
+  rescue AletheiaAuth::Unavailable
     attempt&.destroy!
     head :service_unavailable
   end
@@ -72,28 +72,28 @@ class AuthSessionsController < ActionController::Base
   def callback
     state, code, error = callback_parameters
     browser = cookies[ATTEMPT_COOKIE]
-    raise ContinuumAuth::Invalid unless OPAQUE.match?(state) && browser && OPAQUE.match?(browser)
+    raise AletheiaAuth::Invalid unless OPAQUE.match?(state) && browser && OPAQUE.match?(browser)
 
-    attempt = ContinuumOidcAttempt.consume(state:, host: request.host, client_id: auth_registration.id,
+    attempt = AletheiaOidcAttempt.consume(state:, host: request.host, client_id: auth_registration.id,
       browser_digest: Digest::SHA256.hexdigest(browser))
-    raise ContinuumAuth::Invalid unless attempt
+    raise AletheiaAuth::Invalid unless attempt
 
     cookies.delete(ATTEMPT_COOKIE, secure: true, path: "/")
-    raise ContinuumAuth::Invalid unless code.present? && error.nil?
+    raise AletheiaAuth::Invalid unless code.present? && error.nil?
 
     identity = auth_provider.exchange(code, attempt)
-    raise ContinuumAuth::Invalid unless auth_provider.active?(identity.grant, subject: identity.subject)
+    raise AletheiaAuth::Invalid unless auth_provider.active?(identity.grant, subject: identity.subject)
 
     username = optional_username(identity)
     token = SecureRandom.hex(32)
     previous = stored_session
-    record = ContinuumSession.transaction do
-      ContinuumSession.where(expires_at: ...Time.current).delete_all
-      session = ContinuumSession.create!(host: request.host, client_id: auth_registration.id, active: false,
+    record = AletheiaSession.transaction do
+      AletheiaSession.where(expires_at: ...Time.current).delete_all
+      session = AletheiaSession.create!(host: request.host, client_id: auth_registration.id, active: false,
         token_digest: Digest::SHA256.hexdigest(token), subject: identity.subject, username:,
-        encrypted_grant: ContinuumSession.encrypt(identity.grant), expires_at: identity.expires_at)
+        encrypted_grant: AletheiaSession.encrypt(identity.grant), expires_at: identity.expires_at)
       attempt.receiver_bindings.each do |host, browser_digest|
-        session.continuum_session_handles.create!(host:, browser_digest:)
+        session.aletheia_session_handles.create!(host:, browser_digest:)
       end
       session
     end
@@ -101,9 +101,9 @@ class AuthSessionsController < ActionController::Base
     reset_session
     write_opaque_cookie(SESSION_COOKIE, token, identity.expires_at)
     continue_sign_in(record)
-  rescue ContinuumAuth::Invalid, ArgumentError
+  rescue AletheiaAuth::Invalid, ArgumentError
     head :bad_request
-  rescue ContinuumAuth::Unavailable
+  rescue AletheiaAuth::Unavailable
     head :service_unavailable
   end
 
@@ -112,12 +112,12 @@ class AuthSessionsController < ActionController::Base
     browser = cookies[RECEIVER_COOKIE]
     return head :bad_request unless browser && OPAQUE.match?(browser)
 
-    handle = ContinuumSessionHandle.find_by(host: request.host, ticket_digest: digest)
+    handle = AletheiaSessionHandle.find_by(host: request.host, ticket_digest: digest)
     return head :bad_request unless handle
 
     old_session = stored_session
     token = SecureRandom.hex(32)
-    record = handle.continuum_session
+    record = handle.aletheia_session
     record.with_lock do
       handle.reload
       chain = session_hosts(record.host)
@@ -126,7 +126,7 @@ class AuthSessionsController < ActionController::Base
           handle.ticket_digest == digest && handle.ticket_expires_at&.future? &&
           ActiveSupport::SecurityUtils.secure_compare(handle.browser_digest, Digest::SHA256.hexdigest(browser)) &&
           !record.active? && record.expires_at.future? && session_registration(record)
-        raise ContinuumAuth::Invalid
+        raise AletheiaAuth::Invalid
       end
 
       handle.update!(ticket_digest: nil, ticket_expires_at: nil, token_digest: Digest::SHA256.hexdigest(token))
@@ -137,7 +137,7 @@ class AuthSessionsController < ActionController::Base
     reset_session
     write_opaque_cookie(SESSION_COOKIE, token, record.expires_at)
     continue_sign_in(record)
-  rescue ContinuumAuth::Invalid, ActiveRecord::RecordNotFound
+  rescue AletheiaAuth::Invalid, ActiveRecord::RecordNotFound
     head :bad_request
   end
 
@@ -149,7 +149,7 @@ class AuthSessionsController < ActionController::Base
     evidence = session_provider(record).evidence(record.access_grant, subject: record.subject)
     return head :no_content unless evidence
 
-    fresh = ContinuumSession.where(id: record.id).where("expires_at > ?", Time.current)
+    fresh = AletheiaSession.where(id: record.id).where("expires_at > ?", Time.current)
     return head :unauthorized unless fresh.update_all(username: evidence.username) == 1
 
     expires = [evidence.expires_at, record.expires_at].min
@@ -158,7 +158,7 @@ class AuthSessionsController < ActionController::Base
     registry = Rails.application.config.x.shell_registry
     render json: { username: evidence.username, ttl_ms: ((expires - Time.current) * 1000).floor,
       destinations: registry.destinations(evidence.destinations) }
-  rescue ContinuumAuth::Unavailable, ContinuumAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
+  rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
     head :no_content
   end
 
@@ -173,21 +173,21 @@ class AuthSessionsController < ActionController::Base
   private
 
   def retire_session(record)
-    return unless record && ContinuumSession.where(id: record.id).delete_all == 1
+    return unless record && AletheiaSession.where(id: record.id).delete_all == 1
 
     session_provider(record).revoke(record.access_grant)
-  rescue ContinuumAuth::Unavailable, ContinuumAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
+  rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
     # All local handles are invalidated even during an Auth outage.
   end
 
   def session_hosts(origin)
-    [origin, *(ContinuumAuth::HOSTS - [origin])]
+    [origin, *(AletheiaAuth::HOSTS - [origin])]
   end
 
   def posted_ticket_digest
     ticket = request.request_parameters["ticket"]
     unless request.media_type == "application/x-www-form-urlencoded" && ticket.is_a?(String) && OPAQUE.match?(ticket)
-      raise ContinuumAuth::Invalid
+      raise AletheiaAuth::Invalid
     end
 
     Digest::SHA256.hexdigest(ticket)
@@ -209,7 +209,7 @@ class AuthSessionsController < ActionController::Base
     return return_to_origin(record.host, "/") unless next_host
 
     ticket = SecureRandom.hex(32)
-    record.continuum_session_handles.find_by!(host: next_host).update!(ticket_digest: Digest::SHA256.hexdigest(ticket),
+    record.aletheia_session_handles.find_by!(host: next_host).update!(ticket_digest: Digest::SHA256.hexdigest(ticket),
       ticket_expires_at: [30.seconds.from_now, record.expires_at].min)
     render_handoff(next_host, "/auth/session", ticket)
   end
@@ -231,7 +231,7 @@ class AuthSessionsController < ActionController::Base
 
   def optional_username(identity)
     auth_provider.evidence(identity.grant, subject: identity.subject)&.username
-  rescue ContinuumAuth::Unavailable, ContinuumAuth::Invalid
+  rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid
     nil
   end
 
@@ -242,11 +242,11 @@ class AuthSessionsController < ActionController::Base
   end
 
   def callback_parameters
-    raise ContinuumAuth::Invalid if request.query_string.bytesize > 8192
+    raise AletheiaAuth::Invalid if request.query_string.bytesize > 8192
 
     values = {}
     URI.decode_www_form(request.query_string).each do |key, value|
-      raise ContinuumAuth::Invalid if values.key?(key) || key.match?(/\A(?:state|code|error)\[/)
+      raise AletheiaAuth::Invalid if values.key?(key) || key.match?(/\A(?:state|code|error)\[/)
       values[key] = value
     end
     values.values_at("state", "code", "error")
