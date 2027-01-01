@@ -17,7 +17,7 @@ class IntelligenceContentTest < ActiveSupport::TestCase
     @now = 0
     @wire = []
     @log = StringIO.new
-    @registration = ContinuumAuth::Registration.new("intelligence.harvj.com", "consumer", "fixture-secret", nil)
+    @registration = AletheiaAuth::Registration.new("intelligence.harvj.com", "consumer", "fixture-secret", nil)
     @client = IntelligenceContent.new(registration: @registration, clock: -> { @now }, logger: Logger.new(@log))
     @client.define_singleton_method(:transport) { self }
     wire = @wire

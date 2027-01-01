@@ -6,6 +6,11 @@
 | Library | `continuum.library_background` | `continuum.library_favicon` | `continuum.library_favicon_png` |
 | Intelligence | `continuum.intelligence_background` | `continuum.intelligence_favicon` | `continuum.intelligence_favicon_png` |
 
+During the rename and rollback window, Site Art publishes an `aletheia.*`
+alias for each `continuum.*` record. Aletheia tries the new key first and uses
+the legacy key from the same verified snapshot when the new key is absent.
+Both keys point to the same digest-addressed bytes and presentation metadata.
+
 Register reviewed sources and provenance in Site Art. Background sources go
 under `backgrounds/continuum/<section>` with a WebP, PNG, JPG, JPEG or
 restricted SVG extension. The primary favicon is

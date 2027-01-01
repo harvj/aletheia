@@ -6,7 +6,7 @@ require "open3"
 
 class ReleaseIdentityTest < ActionDispatch::IntegrationTest
   self.use_transactional_tests = false
-  Release = ContinuumReleaseIdentity
+  Release = AletheiaReleaseIdentity
   COMMAND = File.expand_path("../bin/release-identity", __dir__)
 
   setup do
@@ -188,7 +188,7 @@ class ReleaseIdentityTest < ActionDispatch::IntegrationTest
   end
 
   def git(*arguments)
-    output, status = Open3.capture2e("git", "-c", "user.name=Continuum Test",
+    output, status = Open3.capture2e("git", "-c", "user.name=Aletheia Test",
       "-c", "user.email=test@example.com", *arguments, chdir: @repo)
     assert status.success?, output
     output
@@ -238,7 +238,7 @@ class ReleaseIdentityTest < ActionDispatch::IntegrationTest
       host! "#{section}.harvj.com"
       get "/"
       assert_response :success
-      assert_select ".release-version", text: "Continuum #{label}"
+      assert_select ".release-version", text: "Aletheia #{label}"
     end
   end
 end

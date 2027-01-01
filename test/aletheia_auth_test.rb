@@ -3,18 +3,18 @@ require_relative "../config/environment"
 require "rails/test_help"
 require "minitest/mock"
 
-class ContinuumAuthTest < ActiveSupport::TestCase
+class AletheiaAuthTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
   setup do
-    @registration = ContinuumAuth::Registration.new("network.harvj.com", "client", "test-only", nil)
-    @auth = ContinuumAuth.new(@registration)
+    @registration = AletheiaAuth::Registration.new("network.harvj.com", "client", "test-only", nil)
+    @auth = AletheiaAuth.new(@registration)
   end
 
   test "Shell username and destinations require exact issuer client subject and grant bindings" do
     grant = "test-token"
     now = Time.current.to_i
     data = {
-      "version" => "1", "iss" => ContinuumAuth::ISSUER, "aud" => @registration.id, "sub" => "verified-subject",
+      "version" => "1", "iss" => AletheiaAuth::ISSUER, "aud" => @registration.id, "sub" => "verified-subject",
       "grant_binding" => Digest::SHA256.hexdigest(grant), "preferred_username" => "jim",
       "eligible_destination_ids" => %w[muzeum remote-gaming], "iat" => now, "exp" => now + 60
     }
@@ -66,7 +66,7 @@ class ContinuumAuthTest < ActiveSupport::TestCase
     kid = "test-key"
     signing = ->(claims) { JSON::JWT.new(claims).tap { |jwt| jwt.kid = kid }.sign(key, :RS256).to_s }
     now = Time.current.to_i
-    claims = { iss: ContinuumAuth::ISSUER, sub: "verified-subject", aud: @registration.id,
+    claims = { iss: AletheiaAuth::ISSUER, sub: "verified-subject", aud: @registration.id,
                exp: now + 300, iat: now, nonce: "nonce" }
     token_class = Data.define(:id_token, :access_token, :expires_in)
     current_id_token = signing.call(claims)
@@ -90,10 +90,10 @@ class ContinuumAuthTest < ActiveSupport::TestCase
     [{ nonce: "wrong" }, { aud: "another-client" }, { exp: now - 5 },
      { iss: "https://elsewhere.example" }, { aud: %w[client other] }].each do |change|
       current_id_token = signing.call(claims.merge(change))
-      assert_raises(ContinuumAuth::Invalid, ContinuumAuth::Unavailable) { @auth.exchange("code", attempt) }
+      assert_raises(AletheiaAuth::Invalid, AletheiaAuth::Unavailable) { @auth.exchange("code", attempt) }
     end
     wrong_key = OpenSSL::PKey::RSA.generate(2048)
     current_id_token = JSON::JWT.new(claims).tap { |jwt| jwt.kid = kid }.sign(wrong_key, :RS256).to_s
-    assert_raises(ContinuumAuth::Unavailable) { @auth.exchange("code", attempt) }
+    assert_raises(AletheiaAuth::Unavailable) { @auth.exchange("code", attempt) }
   end
 end

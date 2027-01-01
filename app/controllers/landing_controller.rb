@@ -1,10 +1,12 @@
 class LandingController < ActionController::Base
-  include ContinuumSessionAccess
+  include AletheiaSessionAccess
   SECTIONS = %w[network library intelligence].freeze
   ARTWORK = %w[background favicon favicon_png].freeze
   NETWORK_MODES = %w[light dark].freeze
-  ARTWORK_IDS = (SECTIONS.product(ARTWORK).map { |section, kind| "continuum.#{section}_#{kind}" } +
-    NETWORK_MODES.map { |mode| "continuum.network_background_#{mode}" }).freeze
+  ARTWORK_KEYS = (SECTIONS.product(ARTWORK).map { |section, kind| "#{section}_#{kind}" } +
+    NETWORK_MODES.map { |mode| "network_background_#{mode}" }).freeze
+  ARTWORK_NAMESPACES = %w[aletheia continuum].freeze
+  ARTWORK_IDS = ARTWORK_NAMESPACES.product(ARTWORK_KEYS).map { |namespace, key| "#{namespace}.#{key}" }.freeze
   NEUTRAL_FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>'.freeze
   NEUTRAL_FAVICON_PATH = "/favicon/neutral.svg"
 
@@ -18,7 +20,7 @@ class LandingController < ActionController::Base
     @auth_session = resolve_session
     @auth_registration = session_registration(@auth_session) if @auth_session
     snapshot = artwork.snapshot
-    @background = snapshot[artwork_id("background")]
+    @background = artwork_asset(snapshot, "background")
     variants = network_variants(snapshot)
     @backgrounds = variants if variants.size == NETWORK_MODES.size
     @background ||= variants.values.first unless @backgrounds
@@ -28,7 +30,7 @@ class LandingController < ActionController::Base
 
   def background
     snapshot = artwork.snapshot
-    candidates = [snapshot[artwork_id("background")], *network_variants(snapshot).values]
+    candidates = [artwork_asset(snapshot, "background"), *network_variants(snapshot).values]
     asset = candidates.compact.find { |candidate| candidate.digest == params[:digest] }
     return head :not_found unless asset
 
@@ -70,19 +72,23 @@ class LandingController < ActionController::Base
     request.host.split(".").first
   end
 
-  def artwork_id(kind)
-    "continuum.#{section}_#{kind}"
+  def artwork_asset(snapshot, kind)
+    ARTWORK_NAMESPACES.each do |namespace|
+      asset = snapshot["#{namespace}.#{section}_#{kind}"]
+      return asset if asset
+    end
+    nil
   end
 
   def network_variants(snapshot)
     return {} unless section == "network"
 
-    NETWORK_MODES.index_with { |mode| snapshot[artwork_id("background_#{mode}")] }.compact
+    NETWORK_MODES.index_with { |mode| artwork_asset(snapshot, "background_#{mode}") }.compact
   end
 
   def favicons(snapshot)
-    primary = snapshot[artwork_id("favicon")]
-    png = snapshot[artwork_id("favicon_png")]
+    primary = artwork_asset(snapshot, "favicon")
+    png = artwork_asset(snapshot, "favicon_png")
     return [primary] if primary&.media_type == "image/png"
 
     [png, primary].compact

@@ -1,4 +1,4 @@
-module ContinuumVersion
+module AletheiaVersion
   COMPONENT = /(?:0|[1-9][0-9]*)/
   FORMAT = /\A#{COMPONENT}\.#{COMPONENT}\.#{COMPONENT}\n?\z/
 

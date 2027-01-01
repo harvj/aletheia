@@ -5,7 +5,7 @@ require "timeout"
 # The cache and refresher belong to the single Continuum web process.
 class IntelligenceContent
   HOST = "intelligence.harvj.com".freeze
-  PAGE = URI("#{ContinuumAuth::ISSUER}/internal/v1/content/pages/continuum/intelligence").freeze
+  PAGE = URI("#{AletheiaAuth::ISSUER}/internal/v1/content/pages/continuum/intelligence").freeze
   MAX_BODY = 64 * 1024
   MAX_AGE = 300
   ETAG = /\A"[\x21\x23-\x7e]{1,256}"\z/

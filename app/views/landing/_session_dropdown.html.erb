@@ -8,7 +8,7 @@
     <section class="shell-applications" data-shell-applications hidden aria-label="Applications">
       <ul></ul>
     </section>
-    <%= link_to "#{ContinuumAuth::ISSUER}/account?#{URI.encode_www_form(client_id: registration.id)}" do %>
+    <%= link_to "#{AletheiaAuth::ISSUER}/account?#{URI.encode_www_form(client_id: registration.id)}" do %>
       <span class="shell-user-icon" aria-hidden="true"></span>User Profile
     <% end %>
     <%= button_to "Log Out", "/logout", method: :post %>

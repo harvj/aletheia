@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title><%= @page_title %> · Continuum</title>
+    <title><%= @page_title %> · Aletheia</title>
     <% if @favicons.empty? %>
       <link rel="icon" type="image/svg+xml" sizes="any" href="<%= LandingController::NEUTRAL_FAVICON_PATH %>">
     <% else %>
@@ -12,7 +12,7 @@
           sizes: ("any" if icon.media_type == "image/svg+xml") %>
       <% end %>
     <% end %>
-    <link rel="stylesheet" href="/continuum.css">
+    <link rel="stylesheet" href="/aletheia.css">
     <script src="/primary-navigation.js" defer></script>
     <% if @auth_session %>
       <link rel="stylesheet" href="/shell-session.css">
@@ -75,6 +75,6 @@
       <% end %>
     </main>
     <footer data-art-role="bottom"><span>© <%= Date.current.year %> <%= link_to @footer_credit, "https://harvj.com" %></span>
-      <span class="release-version">Continuum <%= @release_label %></span></footer>
+      <span class="release-version">Aletheia <%= @release_label %></span></footer>
   </body>
 </html>

@@ -74,7 +74,7 @@ def run(*command):
 
 
 def verify_ancestry(source, checksum):
-    observed = json.loads(run(CHECKER, "harvj/continuum", source, checksum))
+    observed = json.loads(run(CHECKER, "harvj/aletheia", source, checksum))
     if (observed.get("result"), observed.get("source_sha"), observed.get("artifact_sha256")) != (
         "pass", source, checksum
     ):
@@ -87,6 +87,51 @@ def point(target):
         link = Path(temporary) / "current"
         link.symlink_to(target)
         os.replace(link, ROOT / "current")
+
+
+def schema_version(release):
+    versions = [path.name.split("_")[0] for path in (release / "db" / "migrate").glob("*.rb")]
+    if not versions or not all(re.fullmatch(r"[0-9]{14}", version) for version in versions):
+        raise ValueError("Unexpected release migrations")
+    return max(versions)
+
+
+def migrate(release, version):
+    """Move the database to version with the release that has the migrations for it."""
+    ruby = (release / ".ruby-version").read_text().strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", ruby):
+        raise ValueError("Unexpected release Ruby version")
+    binaries = f"/opt/continuum/ruby-{ruby}/bin"
+    run("systemd-run", "--quiet", "--wait", "--pipe", "--collect", "--uid=continuum", "--gid=continuum",
+        f"--property=WorkingDirectory={release}", "--property=EnvironmentFile=/etc/continuum/production.env",
+        "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes", "--property=ProtectSystem=strict",
+        "--property=ProtectHome=yes", "--property=RuntimeMaxSec=600",
+        "--setenv=RAILS_ENV=production", f"--setenv=VERSION={version}",
+        f"--setenv=PATH={binaries}:/usr/local/bin:/usr/bin:/bin",
+        f"{binaries}/bundle", "exec", "rails", "db:migrate")
+
+
+def switch(release, previous):
+    """Serve release, or return the database and the pointer to previous."""
+    before, after = schema_version(previous), schema_version(release)
+    migrator = release if after > before else previous
+    try:
+        if after != before:
+            # Neither release can use the other's tables.
+            run("systemctl", "stop", "continuum.service")
+            migrate(migrator, after)
+        point(release)
+        run("systemctl", "restart", "continuum.service")
+        verify_running(release)
+    except BaseException:
+        if after != before:
+            run("systemctl", "stop", "continuum.service")
+            migrate(migrator, before)
+        if after != before or (ROOT / "current").resolve(strict=True) != previous:
+            point(previous)
+            run("systemctl", "restart", "continuum.service")
+            verify_running(previous)
+        raise
 
 
 def verify_running(release):
@@ -144,16 +189,7 @@ def main():
             json.dump(receipt, record)
             record.flush()
             os.fsync(record.fileno())
-        try:
-            point(release)
-            run("systemctl", "restart", "continuum.service")
-            verify_running(release)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            if current.resolve(strict=True) != previous:
-                point(previous)
-                run("systemctl", "restart", "continuum.service")
-                verify_running(previous)
-            raise
+        switch(release, previous)
         print(json.dumps({"result": "activated", "receipt": record.name, **{k: receipt[k] for k in (
             "source_sha", "artifact_sha256", "main_sha"
         )}}))
@@ -163,4 +199,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise SystemExit(f"Continuum activation refused or recovered: {error}") from None
+        raise SystemExit(f"Continuum activation did not complete; verify the serving release: {error}") from None

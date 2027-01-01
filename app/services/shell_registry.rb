@@ -80,7 +80,7 @@ class ShellRegistry
     return false unless entry.is_a?(Hash) && entry["availability"].in?(%w[production withdrawn])
 
     id, name, url = entry.values_at("id", "name", "canonical_url")
-    return false unless id.is_a?(String) && ContinuumAuth::DESTINATION.match?(id) && !EXCLUDED.include?(id) &&
+    return false unless id.is_a?(String) && AletheiaAuth::DESTINATION.match?(id) && !EXCLUDED.include?(id) &&
       name.is_a?(String) && name.present? && name.bytesize <= 128 && url.is_a?(String)
 
     uri = URI.parse(url)

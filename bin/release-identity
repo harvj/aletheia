@@ -5,9 +5,9 @@ require "open3"
 require "pathname"
 require "tempfile"
 require "tmpdir"
-require_relative "../lib/continuum_release_identity"
+require_relative "../lib/aletheia_release_identity"
 
-Release = ContinuumReleaseIdentity
+Release = AletheiaReleaseIdentity
 
 def capture!(*command)
   output, status = Open3.capture2(*command)
@@ -39,7 +39,7 @@ end
 def prepare(store, signer, source, kind)
   Release.require!(Release::COMMIT.match?(source) && %w[development candidate].include?(kind), "Expected exact commit and identity kind")
   Release.require!(capture!("git", "rev-parse", "--verify", "#{source}^{commit}").chomp == source, "Expected exact commit")
-  version = ContinuumVersion.parse(capture!("git", "show", "#{source}:VERSION"))
+  version = AletheiaVersion.parse(capture!("git", "show", "#{source}:VERSION"))
   Dir.mktmpdir("package-", store) do |stage|
     archive = File.join(stage, "source.tar.gz")
     capture!("git", "archive", "--format=tar.gz", "--output=#{archive}", source)
@@ -110,7 +110,7 @@ def qualify_promotion(store, signer, version, number)
     Release.require!(metadata.uid.zero? && (metadata.mode & 0o022).zero? && !metadata.symlink?,
       "Untrusted REL-01 checker path")
   end
-  observed = JSON.parse(capture!(checker.to_s, "harvj/continuum", sha, checksum))
+  observed = JSON.parse(capture!(checker.to_s, "harvj/aletheia", sha, checksum))
   Release.require!(observed.values_at("result", "source_sha", "artifact_sha256") == ["pass", sha, checksum],
     "REL-01 receipt differs from the verified Continuum artifact")
   puts JSON.generate(observed)

@@ -1,4 +1,4 @@
-module ContinuumSessionAccess
+module AletheiaSessionAccess
   SESSION_COOKIE = "__Host-continuum-session".freeze
   ATTEMPT_COOKIE = "__Host-continuum-oidc".freeze
   RECEIVER_COOKIE = "__Host-continuum-receiver".freeze
@@ -18,7 +18,7 @@ module ContinuumSessionAccess
     token = cookies[SESSION_COOKIE]
     return unless auth_registration && token.is_a?(String) && OPAQUE.match?(token)
 
-    record = ContinuumSession.for_cookie(request.host, Digest::SHA256.hexdigest(token))
+    record = AletheiaSession.for_cookie(request.host, Digest::SHA256.hexdigest(token))
     record if record && session_registration(record)
   end
 
@@ -42,7 +42,7 @@ module ContinuumSessionAccess
         return
       end
       @grant_active = true
-    rescue ContinuumAuth::Unavailable, ContinuumAuth::Invalid
+    rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid
       # Keep the previously verified identity through an outage until its local
       # deadline. Release no authorization evidence from this request.
     rescue ActiveSupport::MessageEncryptor::InvalidMessage
@@ -50,7 +50,7 @@ module ContinuumSessionAccess
       cookies.delete(SESSION_COOKIE, secure: true, path: "/")
       return
     end
-    record if record.expires_at.future? && ContinuumSession.exists?(record.id)
+    record if record.expires_at.future? && AletheiaSession.exists?(record.id)
   rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError
     nil
   end

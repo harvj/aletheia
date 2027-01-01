@@ -3,7 +3,7 @@ require_relative "../config/environment"
 require "rails/test_help"
 require "tmpdir"
 
-if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
+if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
   class AuthSessionsTest < ActionDispatch::IntegrationTest
     self.use_transactional_tests = false
 
@@ -20,30 +20,30 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       end
 
       def authorization_url(attempt)
-        "#{ContinuumAuth::ISSUER}/authorize?#{URI.encode_www_form(state: attempt.state, redirect_uri: @registration.callback)}"
+        "#{AletheiaAuth::ISSUER}/authorize?#{URI.encode_www_form(state: attempt.state, redirect_uri: @registration.callback)}"
       end
 
       def exchange(code, _attempt)
-        raise ContinuumAuth::Invalid unless code == "verified-test-code"
+        raise AletheiaAuth::Invalid unless code == "verified-test-code"
 
         @calls += 1
-        ContinuumAuth::Identity.new("subject", "grant", 5.minutes.from_now)
+        AletheiaAuth::Identity.new("subject", "grant", 5.minutes.from_now)
       end
 
       def active?(grant, subject:)
-        raise ContinuumAuth::Unavailable if outage
+        raise AletheiaAuth::Unavailable if outage
 
         active && grant == "grant" && subject == "subject"
       end
 
       def evidence(_grant, subject:)
-        raise ContinuumAuth::Unavailable if evidence_outage
+        raise AletheiaAuth::Unavailable if evidence_outage
 
-        ContinuumAuth::Evidence.new(username, eligible, 45.seconds.from_now) if subject == "subject"
+        AletheiaAuth::Evidence.new(username, eligible, 45.seconds.from_now) if subject == "subject"
       end
 
       def revoke(grant)
-        raise ContinuumAuth::Unavailable if outage
+        raise AletheiaAuth::Unavailable if outage
 
         @revoked = grant
       end
@@ -56,15 +56,15 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       AuthSessionsController.allow_forgery_protection = true
       hosts = LandingController::SECTIONS.map { |section| "#{section}.harvj.com" }
       registrations = hosts.index_with { |host| { "client_id" => host, "client_secret" => "test-only" } }
-      @config.auth_registrations = ContinuumAuth.registrations(registrations.to_json)
+      @config.auth_registrations = AletheiaAuth.registrations(registrations.to_json)
       @providers = @config.auth_registrations.transform_values { |registration| Provider.new(registration) }
       @config.auth_provider = ->(registration) { @providers.fetch(registration.host) }
       @root = Pathname(Dir.mktmpdir)
       @config.shell_registry = ShellRegistry.new(@root.join("registry.json").to_s)
       https!
       host! "network.harvj.com"
-      ContinuumSession.delete_all
-      ContinuumOidcAttempt.delete_all
+      AletheiaSession.delete_all
+      AletheiaOidcAttempt.delete_all
     end
 
     teardown do
@@ -115,26 +115,26 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
 
     test "expired attempts and matched denials are terminal" do
       state = begin_login
-      ContinuumOidcAttempt.update_all(expires_at: 1.second.ago)
+      AletheiaOidcAttempt.update_all(expires_at: 1.second.ago)
       callback(state)
       assert_response :bad_request
-      assert_empty ContinuumOidcAttempt.all
+      assert_empty AletheiaOidcAttempt.all
 
       state = begin_login
       get "/auth/callback", params: { state:, error: "access_denied" }
       assert_response :bad_request
       callback(state)
       assert_response :bad_request
-      assert_empty ContinuumSession.all
+      assert_empty AletheiaSession.all
     end
 
     test "grant failures hide links while identity remains until genuine invalidation" do
       write_registry(1, %w[muzeum continuum-engine continuum])
       sign_in
-      context = ContinuumSession.sole.shell_context
+      context = AletheiaSession.sole.shell_context
       destinations(context)
       assert_equal %w[muzeum continuum-engine], response.parsed_body.fetch("destinations").pluck("id")
-      assert_not_includes ContinuumSession.sole.encrypted_grant, "grant"
+      assert_not_includes AletheiaSession.sole.encrypted_grant, "grant"
 
       provider = @providers.fetch("network.harvj.com")
       provider.eligible = %w[continuum-engine]
@@ -163,7 +163,7 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       provider.active = false
       destinations(context)
       assert_response :unauthorized
-      assert_empty ContinuumSession.all
+      assert_empty AletheiaSession.all
       get "/"
       assert_select ".shell-session", count: 0
     end
@@ -172,7 +172,7 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       manifest = "a" * 64
       @config.shell_registry = ShellRegistry.new(@root.join("registry.json").to_s, v4_manifest: manifest)
       sign_in
-      context = ContinuumSession.sole.shell_context
+      context = AletheiaSession.sole.shell_context
       write_registry(1, %w[muzeum continuum-engine continuum], version: "4.0.0", manifest: "b" * 64)
       destinations(context)
       assert_equal [], response.parsed_body.fetch("destinations")
@@ -188,12 +188,12 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
 
     test "session expiry, replacement context and CSRF-protected local logout" do
       sign_in
-      old_context = ContinuumSession.sole.shell_context
+      old_context = AletheiaSession.sole.shell_context
       post "/logout"
       assert_response :unprocessable_content
-      assert ContinuumSession.exists?
+      assert AletheiaSession.exists?
 
-      ContinuumSession.update_all(expires_at: 1.second.ago)
+      AletheiaSession.update_all(expires_at: 1.second.ago)
       destinations(old_context)
       assert_response :unauthorized
       sign_in
@@ -205,7 +205,7 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       @providers.fetch("network.harvj.com").outage = true
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
       assert_response :see_other
-      assert_empty ContinuumSession.all
+      assert_empty AletheiaSession.all
       get "/"
       assert_select ".shell-session", count: 0
     end
@@ -213,10 +213,10 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
     test "one origin exchange establishes distinct host-only handles and one logout revokes the originating grant" do
       write_registry(1, %w[muzeum continuum-engine continuum])
       sign_in
-      record = ContinuumSession.sole
+      record = AletheiaSession.sole
       assert record.active?
-      assert_equal 2, record.continuum_session_handles.count
-      assert_equal 3, ([record.token_digest] + record.continuum_session_handles.pluck(:token_digest)).uniq.length
+      assert_equal 2, record.aletheia_session_handles.count
+      assert_equal 3, ([record.token_digest] + record.aletheia_session_handles.pluck(:token_digest)).uniq.length
       @providers.each_key do |host|
         host! host
         get "/"
@@ -231,12 +231,12 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://auth.harvj.com" }
       assert_response :unprocessable_content
-      assert ContinuumSession.exists?(record.id)
+      assert AletheiaSession.exists?(record.id)
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://#{request.host}" }
       assert_response :see_other
       assert_equal "grant", @providers.fetch("network.harvj.com").revoked
       assert_nil @providers.fetch("intelligence.harvj.com").revoked
-      assert_empty ContinuumSessionHandle.all
+      assert_empty AletheiaSessionHandle.all
       destinations(record.shell_context)
       assert_response :unauthorized
       @providers.each_key do |host|
@@ -270,11 +270,11 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       next_target, next_ticket = bootstrap_form
       post "/auth/session", params: { ticket: }, headers: { "Origin" => "https://network.harvj.com" }
       assert_response :bad_request
-      ContinuumSessionHandle.where(host: next_target).update_all(ticket_expires_at: 1.second.ago)
+      AletheiaSessionHandle.where(host: next_target).update_all(ticket_expires_at: 1.second.ago)
       host! next_target
       post "/auth/session", params: { ticket: next_ticket }, headers: { "Origin" => "https://#{target}" }
       assert_response :bad_request
-      refute ContinuumSession.sole.active?
+      refute AletheiaSession.sole.active?
     end
 
     private
@@ -308,7 +308,7 @@ if ENV["CONTINUUM_TEST_POSTGRES"] == "1"
       origin = request.host
       callback(state)
       assert_response :ok
-      refute ContinuumSession.order(:id).last.active?
+      refute AletheiaSession.order(:id).last.active?
       2.times { follow_session_bootstrap }
       assert_response :ok
       assert_equal "https://#{origin}/", css_select("a").sole["href"]
