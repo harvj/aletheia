@@ -31,62 +31,32 @@ and runbooks under Aletheia and Continuum.
    read-only diagnostic. It accepted the protected v0.3.2 SHA and rejected
    the draft SHA outside main. Check the installed verifier at staging
    and record the canonical repository in the new receipt.
-2. In the registry publisher and validators, accept `aletheia` with the
-   same Library label, public URL, and sort position as `continuum`.
-   Produce a forward signed registry replacing the Library row's ID with
-   `aletheia`. Keep retained historical bundles verifiable. The Rails
-   reader requires unique canonical URLs within a registry, so a single
-   publication must have one row for `https://library.harvj.com/`.
-   Coordinate activation with Auth's requester bindings. Test both the
-   retained registry and the forward publication.
-3. Resolve Shell selection against the installed signed policy before
-   generating review evidence. The earlier Continuum adoption records
-   v2.0.0, and the Rails candidate has a v4 selection branch. Record the
-   selected version and manifest digest, mandatory minimum, registry
-   digest, and exact-candidate exception disposition. Keep the historical
-   approval scoped to its recorded surfaces. Qualify the current footer
-   text and credit crops, credit link, accessible name, keyboard access,
-   wrapping and visible focus. Bind preflight to the final SHA and
-   archive. Repeat it for a different merge SHA or archive.
-4. Keep `continuum` as the Unix account, PostgreSQL role/database,
-   service name and deployment path for this release. That is a proposed
-   scope decision for review. The new unit and guarded activation both
-   use those identifiers, and v0.3.2 needs them for automatic fallback.
-   Treat the host-level rename in the migration inventory as a later
-   cutover. That cutover needs its own coordinated update of UID/GID
-   ownership, database grants, persistent media, backup scope, environment,
-   health checks and retained-release compatibility.
+2. Keep the immutable signed registry application ID `continuum` and use
+   `application-shell-preflight --app continuum`. Confirm the installed
+   Shell selection and the signed `continuum-presentation-r1` disposition
+   for the exact v0.4.0 footer. The exception's application ID, manifest,
+   link text, artwork, styling and reviewed surfaces all matter. Record
+   exact candidate measurements and verify the link target, accessible name,
+   keyboard reachability, wrapping and visible focus. Resolve any
+   uncovered case before approval. Bind preflight to the final SHA and
+   archive and repeat it if either changes.
+3. Keep the `continuum` Unix account, service, directories, PostgreSQL
+   database and role. Jim approved deferring that cutover. The activation
+   command and v0.3.2 fallback use the existing host configuration.
 
-## Auth draft
+## Auth scope for v0.4.0
 
-1. Update the current catalogue exporter, registry policy and Library
-   reconciliation together. The three entries in
-   `application_shell_requesters` should change their `registry_id` from
-   `continuum` to `aletheia`. Move the Library entries in
-   `application_shell_clients` and `application_shell_catalogue_bindings`
-   to the new key. Verify against the signed publication. Extend the
-   historical validator coverage for the legacy ID. Preserve the three
-   existing client IDs, callbacks, secrets, memberships and assurance.
-2. Set user-facing application names to Aletheia where they identify the
-   application. Preserve the Network, Library and Intelligence section
-   labels and the registration labels used for provisioning retries.
-   Catalogue Music as planned, with no usable destination or DNS change.
-3. In Auth's `lib/content_api.rb`, add the exact
-   `/internal/v1/content/pages/aletheia/intelligence` route as an alias to
-   the existing Intelligence placement. Use the existing client and
-   callback authorization, document, revision and page title. Return the
-   requested application ID and calculate the ETag from that response.
-   Keep the legacy URL available for v0.3.2. Use one editable placement
-   so changes and withdrawals reach both URLs. Switch the Rails reader
-   and its response identity check together after the Auth publisher is
-   available. Test authenticated retrieval and conditional GET on both
-   paths, rejection for a different client, and publish/edit/withdrawal
-   through one placement.
-4. Leave session and callback cookies and the grant encryption context
-   at their existing values for this cutover. Those identifiers are
-   needed by existing sessions and the retained release. Verify all
-   three existing clients against the signed registry and confirm
-   site-to-site session transfer and logout before retiring any alias.
+Keep Auth code and configuration as deployed. Retain `continuum` in the
+signed registry and in `application_shell_clients`,
+`application_shell_catalogue_bindings` and `application_shell_requesters`.
+Auth's membership lookup in `lib/continuum_access.rb` uses the hardcoded
+`continuum` key. Changing that key would deny sign-in on all three hosts.
+Keep existing registration names, which catalogue checks and the admin
+filter use, and retain client IDs, callbacks and secrets.
+
+Keep the Rails reader on `/internal/v1/content/pages/continuum/intelligence`.
+Defer the alias. Preserve existing cookie names and grant encryption
+context for active sessions and automatic fallback.
 
 ## Operator sequence for review
 
@@ -94,10 +64,13 @@ and runbooks under Aletheia and Continuum.
   Aletheia archive. Get the deployable SHA onto protected main and repeat
   qualification if the SHA or archive changes. Get Jim's approval of the
   qualified SHA and archive before production preparation or activation.
-- Prepare the side-by-side Ruby installations, version-selecting unit and
-  migration-capable activation command. Run daemon-reload, restart v0.3.2
-  and verify it still serves. Confirm authentication table ownership as
-  `continuum`. Record read-only neighboring service baselines.
+- Record read-only neighboring service baselines. Install Ruby 3.4.13 at
+  `/opt/continuum/ruby-3.4.13` and make the existing Ruby 3.4.12 reachable
+  with `ln -s /opt/continuum/ruby /opt/continuum/ruby-3.4.12` before
+  installing the new `ops/continuum.service`. Run `systemctl daemon-reload`,
+  restart v0.3.2 and verify it serves. Install the migration-capable
+  `continuum-activate` at `/usr/local/sbin/continuum-activate` and confirm
+  that the `continuum` database role owns the authentication tables.
 - Stage the approved archive and run `continuum-activate --check-only`.
   Immediately before activation, take a fresh PostgreSQL dump using
   the existing protected database access. Check that the dump completed
