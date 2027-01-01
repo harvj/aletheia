@@ -4,6 +4,7 @@ require "uri"
 # installation. The application consumes its protected local snapshot.
 class ShellRegistry
   MAX_BYTES = 1024 * 1024
+  SELF_IDS = %w[aletheia continuum].freeze
   EXCLUDED = %w[auth infrastructure site-art staging].freeze
 
   V4_ENTRY_ROOTS = {
@@ -27,7 +28,7 @@ class ShellRegistry
   def destinations(ids)
     @mutex.synchronize do
       refresh
-      @entries.select { |entry| entry["id"] != "continuum" && ids.include?(entry["id"]) }
+      @entries.select { |entry| ids.include?(entry["id"]) && !SELF_IDS.include?(entry["id"]) }
     end
   end
 

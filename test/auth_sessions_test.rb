@@ -128,6 +128,15 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       assert_empty AletheiaSession.all
     end
 
+    test "the Aletheia registry destination stays out of its own switcher" do
+      write_registry(1, %w[aletheia muzeum])
+      @providers.fetch("network.harvj.com").eligible = %w[aletheia muzeum]
+      sign_in
+
+      destinations(AletheiaSession.sole.shell_context)
+      assert_equal %w[muzeum], response.parsed_body.fetch("destinations").pluck("id")
+    end
+
     test "grant failures hide links while identity remains until genuine invalidation" do
       write_registry(1, %w[muzeum continuum-engine continuum])
       sign_in
@@ -339,7 +348,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
     end
 
     def write_registry(sequence, ids, version: "1.3.0", manifest: nil)
-      hosts = { "continuum" => "library.harvj.com", "muzeum" => "muzeum.fm", "continuum-engine" => "funding.harvj.com" }
+      hosts = { "continuum" => "library.harvj.com", "aletheia" => "library.harvj.com", "muzeum" => "muzeum.fm", "continuum-engine" => "funding.harvj.com" }
       entries = ids.map do |id|
         { id:, name: id, canonical_url: "https://#{hosts.fetch(id)}/", availability: "production" }
       end

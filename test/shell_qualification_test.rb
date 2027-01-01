@@ -45,7 +45,7 @@ if ENV["SHELL_QUALIFICATION_INPUTS"]
           end
           assert_select "header a[href='/login'], header details", count: 0
           assert_select "footer a[href='#{credit_url}']", text: credit
-          assert_select "footer .release-version", text: "Continuum v#{AletheiaVersion.read}"
+          assert_select "footer .release-version", text: "Aletheia v#{AletheiaVersion.read}"
         end
       end
     end
