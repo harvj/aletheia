@@ -8,11 +8,11 @@ User=continuum
 Group=continuum
 WorkingDirectory=/var/www/continuum/current
 Environment=RAILS_ENV=production
-Environment=PATH=/opt/continuum/ruby/bin:/usr/local/bin:/usr/bin:/bin
 Environment=CONTINUUM_STORAGE_ROOT=/var/www/continuum/shared/storage
 Environment=SITE_ART_ROOT=/var/www/site-art/public
 EnvironmentFile=/etc/continuum/production.env
-ExecStart=/opt/continuum/ruby/bin/bundle exec puma -b tcp://127.0.0.1:4310
+# Each release runs on the Ruby named in its own .ruby-version, so rollback restores both.
+ExecStart=/bin/sh -ec 'ruby=/opt/continuum/ruby-$$(cat .ruby-version)/bin; export PATH="$$ruby:/usr/local/bin:/usr/bin:/bin"; exec "$$ruby/bundle" exec puma -b tcp://127.0.0.1:4310'
 Restart=on-failure
 UMask=0077
 NoNewPrivileges=true
