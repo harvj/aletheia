@@ -10,7 +10,7 @@ Aletheia is one Rails application with PostgreSQL and shared navigation.
 The three active hosts display [published Site Art backgrounds](docs/SITE_ART.md)
 when available. WE R NI and WE R AI are historical publication names.
 
-Use Ruby 3.4.12 and PostgreSQL locally. Run `bundle install`,
+Use Ruby 3.4.13 and PostgreSQL locally. Run `bundle install`,
 `bin/rails db:prepare`, and `bin/rails server`. Send a supported host name to
 the local server, for example `curl -H 'Host: network.harvj.com' localhost:3000`.
 Run `bin/rails test`. Set `ALETHEIA_TEST_POSTGRES=1` with a prepared

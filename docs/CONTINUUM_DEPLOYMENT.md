@@ -36,7 +36,14 @@ rollback and emergency procedures remain available under their own runbook.
    database `continuum_production` owned by that role. Use a private PostgreSQL
    endpoint with an explicit authentication rule. Keep existing application
    roles and databases out of the transaction.
-2. Install Ruby 3.4.12 at `/opt/continuum/ruby` and resolve the locked bundle with
+2. Install the Ruby named in the release's `.ruby-version` at
+   `/opt/continuum/ruby-<version>`. Keep the Ruby of every retained release:
+   Bundler refuses to start a release under any other version. Before
+   installing the version-selecting [unit](../ops/continuum.service) for the
+   first time, make the existing Ruby 3.4.12 reachable with
+   `ln -s /opt/continuum/ruby /opt/continuum/ruby-3.4.12`, then run
+   `systemctl daemon-reload` and verify a restart of the serving release.
+   Do not upgrade `/opt/continuum/ruby` in place. Resolve the locked bundle with
    `BUNDLE_DEPLOYMENT=true BUNDLE_WITHOUT=development:test`. Persist those
    settings in the release-local Bundler configuration so systemd uses the
    same release-local gems at startup. Install each
