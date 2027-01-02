@@ -4,7 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title><%= @page_title %> · Aletheia</title>
-    <% if @favicons.empty? %>
+    <% if @appearance_favicons&.values&.all? { |icons| icons.size == LandingController::INTELLIGENCE_ICON_SIZES.size } %>
+      <% @appearance_favicons.fetch("light").each do |size, icon| %>
+        <%= tag.link rel: "icon", href: favicon_path(icon), type: icon.media_type, sizes: "#{size}x#{size}",
+          data: { appearance_icon: true, light: favicon_path(icon), dark: favicon_path(@appearance_favicons.fetch("dark").fetch(size)) } %>
+      <% end %>
+    <% elsif @favicons.empty? %>
       <link rel="icon" type="image/svg+xml" sizes="any" href="<%= LandingController::NEUTRAL_FAVICON_PATH %>">
     <% else %>
       <% @favicons.each do |icon| %>

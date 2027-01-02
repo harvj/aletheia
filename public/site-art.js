@@ -3,7 +3,7 @@
 let displayed = document.querySelector("img.background");
 let selection = 0;
 
-function install(image) {
+function install(image, mode) {
   const presentation = JSON.parse(image.dataset.artPresentation);
   for (const scope of document.querySelectorAll("[data-art-role]")) {
     const treatment = presentation[scope.dataset.artRole];
@@ -22,24 +22,35 @@ function install(image) {
     displayed = image;
   }
   body.dataset.artReady = "";
+  if (mode && body.classList.contains("intelligence")) {
+    body.dataset.appearance = mode;
+    for (const icon of document.querySelectorAll("link[data-appearance-icon]")) {
+      const href = icon.dataset[mode];
+      if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
+    }
+  }
 }
 
-async function selectArt(image) {
+async function selectArt(image, mode) {
   const request = ++selection;
   if (image === displayed && document.body.hasAttribute("data-art-ready")) {
-    install(image);
+    install(image, mode);
     return true;
   }
   try {
     await image.decode();
   } catch {
     if (request === selection && !document.body.hasAttribute("data-art-ready")) {
-      displayed?.remove();
-      displayed = null;
+      if (displayed && image !== displayed) {
+        await selectArt(displayed, "light");
+      } else {
+        displayed?.remove();
+        displayed = null;
+      }
     }
     return false;
   }
-  if (request === selection) install(image);
+  if (request === selection) install(image, mode);
   return true;
 }
 
@@ -66,7 +77,7 @@ if (appearance) {
       images.set(mode, document.importNode(templates[mode].content.querySelector("img"), false));
     }
     const image = images.get(mode);
-    selectArt(image).then(decoded => {
+    selectArt(image, mode).then(decoded => {
       if (!decoded && images.get(mode) === image) images.delete(mode);
     });
   }
@@ -102,6 +113,10 @@ if (appearance) {
   });
   appearance.hidden = false;
   applyPreference();
+  if (document.body.classList.contains("intelligence")) {
+    const otherMode = (preference === "dark" || (preference === "system" && system.matches)) ? "light" : "dark";
+    images.set(otherMode, document.importNode(templates[otherMode].content.querySelector("img"), false));
+  }
 } else if (displayed) {
   selectArt(displayed);
 }
