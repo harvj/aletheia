@@ -16,7 +16,8 @@ class AuthSessionsController < ActionController::Base
       browser_digest: Digest::SHA256.hexdigest(browser), state: SecureRandom.hex(32),
       nonce: SecureRandom.hex(32), verifier: SecureRandom.urlsafe_base64(64), started: true, expires_at: expires)
     write_opaque_cookie(ATTEMPT_COOKIE, browser, expires)
-    redirect_to auth_provider.authorization_url(attempt), allow_other_host: true
+    prompt = "login" if cookies[REAUTHENTICATE_COOKIE]
+    redirect_to auth_provider.authorization_url(attempt, prompt:), allow_other_host: true
   rescue AletheiaAuth::Unavailable
     attempt&.destroy!
     head :service_unavailable
@@ -49,6 +50,7 @@ class AuthSessionsController < ActionController::Base
     retire_session(previous)
     reset_session
     write_opaque_cookie(SESSION_COOKIE, token, identity.expires_at)
+    cookies.delete(REAUTHENTICATE_COOKIE, secure: true, path: "/")
     redirect_to "/"
   rescue AletheiaAuth::Invalid, ArgumentError
     head :bad_request
@@ -77,13 +79,15 @@ class AuthSessionsController < ActionController::Base
   end
 
   def destroy
-    # Each site holds its own session, so logging out of one ends all of the person's sessions.
-    record = stored_session
-    AletheiaSession.where(subject: record.subject).find_each { |session| retire_session(session) } if record
+    confirmed = end_browser_sign_in(stored_session)
     cookies.delete(SESSION_COOKIE, secure: true, path: "/")
     cookies.delete(ATTEMPT_COOKIE, secure: true, path: "/")
     reset_session
-    redirect_to "/", status: :see_other
+    return redirect_to "/", status: :see_other if confirmed
+
+    # Auth may still have a session here, so the next sign-in must ask for the password.
+    write_opaque_cookie(REAUTHENTICATE_COOKIE, "1", 1.day.from_now)
+    render :logout_unconfirmed
   end
 
   private
@@ -95,6 +99,20 @@ class AuthSessionsController < ActionController::Base
       icon = snapshot[ShellRegistry::ICONS[entry["id"]]]
       icon ? entry.merge("icon" => "/favicon/#{icon.digest}#{icon.extension}") : entry
     end
+  end
+
+  # Auth ends its session in this browser and every grant made from it, which signs out
+  # the other Aletheia sites here at their next check. Other browsers stay signed in.
+  def end_browser_sign_in(record)
+    return false unless record && AletheiaSession.where(id: record.id).delete_all == 1
+
+    provider = session_provider(record)
+    return true if provider.end_auth_session(record.access_grant)
+
+    provider.revoke(record.access_grant)
+    false
+  rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
+    false
   end
 
   def retire_session(record)

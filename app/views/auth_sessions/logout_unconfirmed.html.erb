@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Signed out · Aletheia</title>
+  </head>
+  <body>
+    <main>
+      <h1>Signed out of this site</h1>
+      <p>We couldn't confirm that you are signed out of harvj. On a shared computer,
+        <%= link_to "finish signing out of harvj", "#{AletheiaAuth::ISSUER}/logout" %>, which signs you out on every device.</p>
+      <p><a href="/">Return to Aletheia</a></p>
+    </main>
+  </body>
+</html>

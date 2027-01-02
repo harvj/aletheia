@@ -8,8 +8,8 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
     self.use_transactional_tests = false
 
     class Provider
-      attr_accessor :active, :calls, :username, :eligible, :outage, :evidence_outage
-      attr_reader :revoked
+      attr_accessor :active, :calls, :username, :eligible, :outage, :evidence_outage, :on_logout
+      attr_reader :revoked, :prompt
 
       def initialize(registration)
         @registration = registration
@@ -19,7 +19,8 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         @calls = 0
       end
 
-      def authorization_url(attempt)
+      def authorization_url(attempt, prompt: nil)
+        @prompt = prompt
         "#{AletheiaAuth::ISSUER}/authorize?#{URI.encode_www_form(state: attempt.state, redirect_uri: @registration.callback)}"
       end
 
@@ -40,6 +41,13 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         raise AletheiaAuth::Unavailable if evidence_outage
 
         AletheiaAuth::Evidence.new(username, eligible, 45.seconds.from_now) if subject == "subject"
+      end
+
+      def end_auth_session(grant)
+        return false if outage || on_logout.nil? || grant != "grant"
+
+        on_logout.call
+        true
       end
 
       def revoke(grant)
@@ -231,7 +239,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
       @providers.fetch("network.harvj.com").outage = true
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
-      assert_response :see_other
+      assert_response :ok
       assert_empty AletheiaSession.all
       get "/"
       assert_select ".shell-session", count: 0
@@ -257,7 +265,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
 
     test "an Auth outage at sign-in leaves no usable attempt" do
       provider = @providers.fetch("network.harvj.com")
-      provider.define_singleton_method(:authorization_url) { |_attempt| raise AletheiaAuth::Unavailable }
+      provider.define_singleton_method(:authorization_url) { |_attempt, **| raise AletheiaAuth::Unavailable }
       get "/login"
       assert_response :service_unavailable
       assert_empty AletheiaOidcAttempt.all
@@ -274,7 +282,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       assert_redirected_to "/"
     end
 
-    test "each site signs in with its own client and host-only session, and one logout ends them all" do
+    test "each site has its own session, and one logout ends them in this browser only" do
       @providers.each_key do |host|
         host! host
         sign_in
@@ -282,8 +290,8 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       assert_equal [1, 1, 1], @providers.values.map(&:calls)
       assert_equal @providers.keys.sort, AletheiaSession.pluck(:host).sort
       assert_equal 3, AletheiaSession.distinct.count(:token_digest)
-      stranger = AletheiaSession.create!(host: "network.harvj.com", client_id: "network.harvj.com",
-        token_digest: "f" * 64, subject: "someone-else", encrypted_grant: AletheiaSession.encrypt("grant"),
+      elsewhere = AletheiaSession.create!(host: "network.harvj.com", client_id: "network.harvj.com",
+        token_digest: "f" * 64, subject: "subject", encrypted_grant: AletheiaSession.encrypt("grant"),
         expires_at: 5.minutes.from_now)
 
       get "/"
@@ -291,15 +299,36 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://auth.harvj.com" }
       assert_response :unprocessable_content
       assert_equal 4, AletheiaSession.count
+
+      # Auth revokes every grant made from this browser's Auth session.
+      @providers.fetch(request.host).on_logout = -> { @providers.each_value { |provider| provider.active = false } }
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://#{request.host}" }
-      assert_response :see_other
-      assert_equal ["grant"] * 3, @providers.values.map(&:revoked)
-      assert_equal [stranger], AletheiaSession.all.to_a
+      assert_redirected_to "/"
+      assert AletheiaSession.exists?(elsewhere.id)
       @providers.each_key do |host|
         host! host
         get "/"
         assert_select ".shell-session", count: 0
       end
+      assert_equal [elsewhere], AletheiaSession.all.to_a
+    end
+
+    test "an unconfirmed logout says so and the next sign-in asks for the password" do
+      sign_in
+      get "/"
+      token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
+      post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
+      assert_response :ok
+      assert_select "a[href='https://auth.harvj.com/logout']"
+      assert_empty AletheiaSession.all
+      provider = @providers.fetch("network.harvj.com")
+      assert_equal "grant", provider.revoked
+
+      sign_in
+      assert_equal "login", provider.prompt
+      AletheiaSession.delete_all
+      sign_in
+      assert_nil provider.prompt
     end
 
     private

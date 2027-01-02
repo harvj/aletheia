@@ -40,10 +40,19 @@ While signed in, the navigation links open the other hostnames' `/login`.
 A direct visit to another hostname's public root does not sign in there, so
 it stays anonymous until a deliberate sign-in on that hostname.
 
-Logout is CSRF protected. It removes every Aletheia session of the same
-person, on all three hostnames and in every browser, and revokes each grant
-with the client that obtained it. During an issuer outage the sessions still
-end immediately, and the grants remain bounded by their short expiry.
+Logout is CSRF protected and covers this browser only. Aletheia deletes its
+session, then sends Auth's
+[application logout](https://github.com/harvj/auth/blob/main/docs/integrations/application-logout.md)
+request with the session's access token. Auth ends its session in this
+browser and revokes the grants made from it, so the other two hostnames sign
+out at their next grant check. Other browsers stay signed in.
+
+Auth accepts the request only from clients listed in its protected
+`application_logout_clients` setting. All three Aletheia clients must be
+listed before release. If Auth does not confirm the logout, or the local
+session has already expired, Aletheia says so and the next sign-in on that
+hostname asks for the password (`prompt=login`). The other hostnames can
+then stay signed in until their own session expires, within five minutes.
 
 The `aletheia_session_handles` table and the handoff columns on
 `aletheia_oidc_attempts` are unused. They remain so that an application
