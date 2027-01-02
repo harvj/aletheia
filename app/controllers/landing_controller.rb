@@ -15,6 +15,12 @@ class LandingController < ActionController::Base
   NEUTRAL_FAVICON_PATH = "/favicon/neutral.svg"
 
   def show
+    holder = session_holder if deliberate_navigation?
+    if holder
+      response.headers["Cache-Control"] = "no-store"
+      return request_shared_session(holder)
+    end
+
     @section = section
     @managed_content = Rails.application.config.x.intelligence_content&.current if @section == "intelligence"
     @page_title = @managed_content&.title || @section.capitalize

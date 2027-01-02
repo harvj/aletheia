@@ -1,5 +1,12 @@
 # Aletheia status
 
+## Direct sign-in redirects (candidate)
+
+Opening a hostname's `/login` now goes straight to Auth and back instead of
+passing through all three hostnames before and after. The other hostnames pick
+up the same session when they are opened. This is not deployed.
+See [unified authentication](qualification/CONTINUUM_UNIFIED_AUTH.md).
+
 ## Aletheia repository and Rails identity migration
 
 The existing [GitHub repository](https://github.com/harvj/aletheia) was renamed
