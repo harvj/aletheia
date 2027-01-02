@@ -4,6 +4,8 @@ require "timeout"
 
 class AletheiaAuth
   HOSTS = %w[network.harvj.com library.harvj.com intelligence.harvj.com].freeze
+  # Auth knows Aletheia as one application, whose only callback is on this host.
+  SIGN_IN_HOST = "library.harvj.com".freeze
   ISSUER = "https://auth.harvj.com".freeze
   USERNAME = /\A[a-z0-9][a-z0-9_-]{0,31}\z/
   DESTINATION = /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/

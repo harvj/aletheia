@@ -2,38 +2,32 @@ module AletheiaSessionAccess
   SESSION_COOKIE = "__Host-continuum-session".freeze
   ATTEMPT_COOKIE = "__Host-continuum-oidc".freeze
   RECEIVER_COOKIE = "__Host-continuum-receiver".freeze
-  # The only cookie other harvj.com apps can see or set. It names the site that signed in and
-  # grants nothing: the named site still has to prove that it holds the session.
-  HINT_COOKIE = "aletheia_signed_in_at".freeze
+  # Other harvj.com apps can see and set this cookie. It only says that someone signed in to
+  # Aletheia here, and grants nothing: the sign-in host still has to hold the session.
+  HINT_COOKIE = "aletheia_signed_in".freeze
   # Also visible to them. It only makes the next sign-in on any Aletheia site ask for the password.
   REAUTHENTICATE_COOKIE = "aletheia_reauthenticate".freeze
+  # Auth's longest browser session. Cookies and expired records are kept this long so that a
+  # person can be signed in again through Auth, and log out, after the session itself expires.
+  REMEMBER = 7.days
   OPAQUE = /\A[0-9a-f]{64}\z/
 
   private
 
   def auth_registration
-    Rails.application.config.x.auth_registrations[request.host]
+    Rails.application.config.x.auth_registration if AletheiaAuth::HOSTS.include?(request.host)
   end
 
   def auth_provider
     @auth_provider ||= Rails.application.config.x.auth_provider.call(auth_registration)
   end
 
-  def stored_session
+  def stored_session(expired: false)
     token = cookies[SESSION_COOKIE]
     return unless auth_registration && token.is_a?(String) && OPAQUE.match?(token)
 
-    record = AletheiaSession.for_cookie(request.host, Digest::SHA256.hexdigest(token))
-    record if record && session_registration(record)
-  end
-
-  def session_registration(record)
-    registration = Rails.application.config.x.auth_registrations[record.host]
-    registration if registration&.id == record.client_id
-  end
-
-  def session_provider(record)
-    Rails.application.config.x.auth_provider.call(session_registration(record))
+    record = AletheiaSession.for_cookie(request.host, Digest::SHA256.hexdigest(token), expired:)
+    record if record&.client_id == auth_registration.id
   end
 
   def resolve_session
@@ -41,9 +35,10 @@ module AletheiaSessionAccess
     return unless record
 
     begin
-      unless session_provider(record).active?(record.access_grant, subject: record.subject)
+      unless auth_provider.active?(record.access_grant, subject: record.subject)
         record.destroy!
         cookies.delete(SESSION_COOKIE, secure: true, path: "/")
+        clear_shared_cookie(HINT_COOKIE)
         return
       end
       @grant_active = true
@@ -66,22 +61,26 @@ module AletheiaSessionAccess
       [request.headers["Purpose"], request.headers["Sec-Purpose"]].none? { |value| value.to_s.include?("prefetch") }
   end
 
-  # Another Aletheia site that may hold this browser's session, when this one has none.
-  def session_holder
-    holder = (AletheiaAuth::HOSTS - [request.host]).find { |host| host == cookies[HINT_COOKIE] }
-    holder if holder && auth_registration && !stored_session
-  rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError
-    nil
+  def sign_in_host?
+    request.host == AletheiaAuth::SIGN_IN_HOST
   end
 
-  # Ask the holder for a ticket that only this browser can redeem here.
-  def request_shared_session(holder, login: nil)
+  # Someone signed in to Aletheia in this browser, but this site has no live session.
+  def resumable_session?
+    cookies[HINT_COOKIE].present? && auth_registration && !stored_session
+  rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError
+    false
+  end
+
+  # Ask the sign-in host for a ticket that only this browser can redeem here.
+  def request_shared_session
     # Two tabs opened together share one receiver cookie.
     browser = cookies[RECEIVER_COOKIE]
     browser = SecureRandom.hex(32) unless browser && OPAQUE.match?(browser)
-    write_opaque_cookie(RECEIVER_COOKIE, browser, 1.minute.from_now)
-    query = { to: request.host, challenge: Digest::SHA256.hexdigest(browser), login: }.compact
-    redirect_to "https://#{holder}/auth/share?#{query.to_query}", allow_other_host: true
+    # Long enough to outlast a sign-in attempt, in which the person may type a password and a code.
+    write_opaque_cookie(RECEIVER_COOKIE, browser, 10.minutes.from_now)
+    query = { to: request.host, challenge: Digest::SHA256.hexdigest(browser) }
+    redirect_to "https://#{AletheiaAuth::SIGN_IN_HOST}/auth/share?#{query.to_query}", allow_other_host: true
   end
 
   def write_shared_cookie(name, value, expiry)
