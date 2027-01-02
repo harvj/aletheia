@@ -1,7 +1,6 @@
 module AletheiaSessionAccess
   SESSION_COOKIE = "__Host-continuum-session".freeze
   ATTEMPT_COOKIE = "__Host-continuum-oidc".freeze
-  RECEIVER_COOKIE = "__Host-continuum-receiver".freeze
   OPAQUE = /\A[0-9a-f]{64}\z/
 
   private

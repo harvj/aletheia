@@ -1,12 +1,16 @@
 # Continuum unified authentication
 
-Continuum establishes one Rails session from a deliberate login on any
-of its three canonical hostnames. The shared PostgreSQL record owns one
-verified identity, one expiry and one Auth access grant. Each hostname
-gets a distinct opaque host-only cookie. The originating confidential
-client alone exchanges, introspects and revokes the grant. Existing Auth
-registrations, callback URLs, credential profiles and administrator MFA
-are unchanged by this application change.
+Aletheia is one application with three canonical hostnames. Each hostname
+has its own confidential client, Auth access grant, session record and
+opaque host-only cookie. Auth supplies the single sign-in: while a person
+has an Auth session, opening any hostname's `/login` signs them in there
+without a prompt. Auth registrations, callback URLs, credential profiles
+and administrator MFA are unchanged.
+
+Releases before this change shared one session record between the three
+hostnames. The browser handoff that set it up added five script-driven
+blank pages to almost every sign-in, because the session lasts at most
+five minutes.
 
 ## Cookie and application boundary
 
@@ -24,33 +28,32 @@ each session handle with its exact canonical host. An unrelated sibling
 server receives no Continuum cookie and cannot set the required host-only
 cookie on a Continuum host.
 
-## Initial browser handoff
+## Sign-in, navigation and logout
 
-The initiating host creates the existing state, nonce and PKCE attempt
-with its own attempt cookie. Two exact cross-origin POSTs seed independent
-short-lived receiver cookies before the authorization redirect. A
-successful, verified OIDC callback creates the shared, initially inactive
-session. Two further exact cross-origin POSTs redeem short-lived opaque
-tickets with the corresponding receiver cookie. A ticket is single-use,
-bound to the expected predecessor origin and recipient host, and accepted
-only with the pre-seeded receiver cookie. Ticket bodies and rendered
-handoff pages are filtered and not cached. They stay out of URLs. The
-handoff pages allow submission only to the next exact origin and cannot
-be framed. Session handles use fresh random values and the session becomes
-active only on successful final redemption.
+`/login` creates the state, nonce and PKCE attempt, binds it to the browser
+with a host-only attempt cookie and redirects to Auth. The verified callback
+consumes the attempt once, creates the session and redirects to `/`. With an
+Auth session in place, the browser follows three redirects and draws only
+the destination page. `/login` with a live session is a single redirect.
 
-Subsequent public roots perform no browser handoff or OIDC redirect.
-They render the verified session when the matching handle is present.
-Retries or interrupted handoffs require another deliberate login.
-Unused preparation records and inactive sessions expire. Authenticated
-lookups use the originating client and the original grant deadline.
-A true grant invalidation or logout removes the common record and
-cascades to each handle. CSRF protection remains in force for logout.
-The first successful delete owns the Auth revocation call. During an
-issuer outage the browser handles still become invalid immediately, and
-the issuer grant remains bounded by its existing short expiry.
+While signed in, the navigation links open the other hostnames' `/login`.
+A direct visit to another hostname's public root does not sign in there, so
+it stays anonymous until a deliberate sign-in on that hostname.
+
+Logout is CSRF protected. It removes every Aletheia session of the same
+person, on all three hostnames and in every browser, and revokes each grant
+with the client that obtained it. During an issuer outage the sessions still
+end immediately, and the grants remain bounded by their short expiry.
+
+The `aletheia_session_handles` table and the handoff columns on
+`aletheia_oidc_attempts` are unused. They remain so that an application
+rollback needs no migration.
 
 ## Qualification boundary
+
+The text below records the qualification of the earlier shared session. A
+release with separate sessions needs its CT-01 and CT-02 evidence reviewed
+again.
 
 The signed CT-01 disposition for the earlier release requires separate
 sessions. The unified candidate needs a forward Continuum-only signed
