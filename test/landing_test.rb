@@ -10,6 +10,9 @@ class LandingTest < ActionDispatch::IntegrationTest
     @root = Pathname(Dir.mktmpdir)
     @root.join("assets").mkdir
     @time = 0
+    @original_intelligence = Rails.application.config.x.intelligence_site_art
+    Rails.application.config.x.intelligence_site_art = SiteArt.new(@root,
+      identifiers: LandingController::INTELLIGENCE_ARTWORK_IDS, clock: -> { @time })
     @original = Rails.application.config.x.site_art
     Rails.application.config.x.site_art = SiteArt.new(@root,
       identifiers: LandingController::ARTWORK_IDS, clock: -> { @time })
@@ -18,6 +21,7 @@ class LandingTest < ActionDispatch::IntegrationTest
 
   def teardown
     Rails.application.config.x.site_art = @original
+    Rails.application.config.x.intelligence_site_art = @original_intelligence
     FileUtils.remove_entry(@root)
   end
 
@@ -117,7 +121,7 @@ class LandingTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "only Network exposes appearance and only for a complete verified pair" do
+  test "Network appearance requires its own complete verified pair" do
     light = svg_record("ivory").merge("foreground" => "dark")
     dark = svg_record("navy").merge("foreground" => "light")
     records = { "continuum.network_background_light" => light, "continuum.network_background_dark" => dark }
@@ -151,6 +155,43 @@ class LandingTest < ActionDispatch::IntegrationTest
       assert_select ".appearance, template[data-art-mode]", count: 0
       get "/background/#{light.fetch("sha256")}"
       assert_response :not_found
+    end
+  end
+
+  test "Intelligence uses the pinned artwork snapshot independent of shared publication" do
+    Rails.application.config.x.intelligence_site_art = @original_intelligence
+    assert_manifest("continuum.intelligence_background" => svg_record("red"))
+    pinned = @original_intelligence.snapshot
+    host! "intelligence.harvj.com"
+    get "/"
+    assert_select ".appearance", count: 1
+    %w[light dark].each do |mode|
+      suffix = mode == "light" ? "" : "_dark"
+      background = pinned.fetch("continuum.intelligence_background#{suffix}")
+      get "/"
+      assert_select "template[data-art-mode=#{mode}] img[src='/background/#{background.digest}']"
+      get "/background/#{background.digest}"
+      assert_response :success
+      assert_equal background.digest, Digest::SHA256.hexdigest(response.body)
+    end
+
+    get "/"
+    [16, 32, 48].each do |size|
+      light = pinned.fetch("continuum.intelligence_favicon_light_png_#{size}")
+      dark = pinned.fetch("continuum.intelligence_favicon_dark_png_#{size}")
+      assert_select "link[rel=icon][sizes='#{size}x#{size}'][href='/favicon/#{light.digest}.png'][data-appearance-icon='/favicon/#{dark.digest}.png']"
+    end
+    dark = pinned.fetch("continuum.intelligence_favicon_dark_png_32")
+    get "/favicon/#{dark.digest}.png"
+    assert_response :success
+    assert_equal "image/png", response.media_type
+    assert_equal dark.digest, Digest::SHA256.hexdigest(response.body)
+    %w[network library].each do |host|
+      host! "#{host}.harvj.com"
+      get "/favicon/#{dark.digest}.png"
+      assert_response :not_found
+      get "/"
+      assert_select "link[data-appearance-icon]", count: 0
     end
   end
 

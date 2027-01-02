@@ -20,6 +20,12 @@ body {
 }
 body.library { --surface: #f6f5f2; --ink: #38332c; }
 body.intelligence { --surface: #24272a; --ink: #f7f6f2; }
+body.intelligence[data-appearance="light"] { color-scheme: light; }
+body.intelligence[data-appearance="dark"] {
+  color-scheme: dark;
+  --surface: #091725;
+  --ink: #f5f1e9;
+}
 .background {
   visibility: hidden;
   position: fixed;
@@ -244,6 +250,10 @@ body:has(.appearance:not([hidden])) footer {
 }
 
 @media (max-width: 480px) {
+  /* Keep the credit above the brightest foreground rocks in the portrait crop. */
+  body.intelligence[data-appearance="dark"] footer {
+    padding-bottom: max(36px, env(safe-area-inset-bottom));
+  }
   body:has(.appearance[open]) footer {
     --panel-clearance: calc(var(--appearance-panel-width) + var(--appearance-inset-right));
     max-width: calc(100% - var(--panel-clearance));
@@ -265,7 +275,7 @@ body:has(.appearance:not([hidden])) footer {
   width: min(100%, 40rem);
   padding: clamp(1.25rem, 4vw, 2.5rem);
   border-radius: 1rem;
-  color: var(--ink);
+  color: var(--art-foreground, var(--ink));
   text-shadow: none;
   overflow-wrap: anywhere;
   line-height: 1.6;

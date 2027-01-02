@@ -254,3 +254,10 @@ Completed: repository documentation and first local Squarespace content inventor
 
 Resume with `python3 -m unittest discover -s tests -v` and
 `python3 scripts/squarespace_inventory.py --expect-count 37`.
+
+## Intelligence appearance
+
+Intelligence v0.4.1 adds System, Light and Dark to the existing layout. It
+pins the verified golden and moonless mountain scenes and their theme icons
+from Site Art. Network and Library retain their own artwork selection.
+[Site Art contract](SITE_ART.md#intelligence-mountain-artwork)
