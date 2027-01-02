@@ -175,23 +175,31 @@ class LandingTest < ActionDispatch::IntegrationTest
       assert_equal background.digest, Digest::SHA256.hexdigest(response.body)
     end
 
-    get "/"
-    [16, 32, 48].each do |size|
-      light = pinned.fetch("continuum.intelligence_favicon_light_png_#{size}")
-      dark = pinned.fetch("continuum.intelligence_favicon_dark_png_#{size}")
-      assert_select "link[rel=icon][sizes='#{size}x#{size}'][href='/favicon/#{light.digest}.png'][data-appearance-icon='/favicon/#{dark.digest}.png']"
-    end
-    dark = pinned.fetch("continuum.intelligence_favicon_dark_png_32")
-    get "/favicon/#{dark.digest}.png"
-    assert_response :success
-    assert_equal "image/png", response.media_type
-    assert_equal dark.digest, Digest::SHA256.hexdigest(response.body)
-    %w[network library].each do |host|
-      host! "#{host}.harvj.com"
-      get "/favicon/#{dark.digest}.png"
-      assert_response :not_found
+  end
+
+  test "every host shares the pinned Aletheia icons" do
+    Rails.application.config.x.intelligence_site_art = @original_intelligence
+    pinned = @original_intelligence.snapshot
+    assert_manifest("continuum.network_favicon" => svg_record("red"))
+
+    LandingController::SECTIONS.each do |section|
+      host! "#{section}.harvj.com"
       get "/"
-      assert_select "link[data-appearance-icon]", count: 0
+      assert_select "link[rel=icon]", count: 3
+      [16, 32, 48].each do |size|
+        light = pinned.fetch("continuum.intelligence_favicon_light_png_#{size}")
+        dark = pinned.fetch("continuum.intelligence_favicon_dark_png_#{size}")
+        assert_select "link[rel=icon][sizes='#{size}x#{size}'][href='/favicon/#{light.digest}.png'][data-appearance-icon='/favicon/#{dark.digest}.png']"
+        [light, dark].each do |icon|
+          get "/favicon/#{icon.digest}.png"
+          assert_response :success
+          assert_equal "image/png", response.media_type
+          assert_equal icon.digest, Digest::SHA256.hexdigest(response.body)
+        end
+        get "/"
+      end
+      get "/favicon.ico"
+      assert_redirected_to "/favicon/#{pinned.fetch("continuum.intelligence_favicon_light_png_48").digest}.png"
     end
   end
 

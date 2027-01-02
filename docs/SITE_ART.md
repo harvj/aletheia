@@ -54,8 +54,9 @@ theme in use. A plain artwork record uses Continuum’s legacy legibility
 surfaces. Forced colors uses the system theme. Metadata-only updates
 apply on the next navigation and keep the same immutable image URL.
 
-The page advertises the
-host-specific favicon with `rel="icon"` and its MIME type. An SVG advertises
+Network, Library and Intelligence share the pinned
+[favicon set](#intelligence-mountain-artwork). If that set is incomplete, the
+page advertises the host-specific favicon with `rel="icon"` and its MIME type. An SVG advertises
 `sizes="any"`; an optional PNG link precedes it. With no assigned favicon,
 Continuum serves a transparent placeholder. Each host's stable `/favicon.ico`
 redirects with `Cache-Control: no-store`, preferring PNG when available.
@@ -96,8 +97,12 @@ Intelligence uses the Site Art release pinned in
 intact and includes the two background PNGs and the 16, 32 and 48 pixel
 favicons for both themes. The existing Site Art verifier checks the manifest
 digest and all eight required files before they are used. The shared snapshot
-continues to provide legacy and fallback records for Intelligence and all
-artwork for Network and Library.
+continues to provide legacy and fallback records for Intelligence and the
+backgrounds for Network and Library.
+
+All three hosts use the pinned favicons ahead of any host-specific favicon
+record. On Network and Intelligence the icon follows the appearance control.
+Library has no appearance control and uses the light icon.
 
 Intelligence reuses the shared System, Light and Dark appearance control and
 the `continuum-appearance` preference key. The view changes the digest-addressed

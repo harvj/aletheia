@@ -29,9 +29,9 @@ class LandingController < ActionController::Base
     @backgrounds = variants if variants.size == APPEARANCE_MODES.size
     if @section == "intelligence" && @backgrounds
       @background = variants.fetch("light")
-      @appearance_favicons = intelligence_favicons
     end
     @background ||= variants.values.first unless @backgrounds
+    @appearance_favicons = shared_favicons
     @favicons = favicons(snapshot)
     response.headers["Cache-Control"] = "no-store"
   end
@@ -47,7 +47,7 @@ class LandingController < ActionController::Base
 
   def favicon_discovery
     icons = favicons(artwork.snapshot)
-    icon = intelligence_favicons&.dig("light", 48) || icons.find { |candidate| candidate.media_type == "image/png" } || icons.first
+    icon = shared_favicons&.dig("light", 48) || icons.find { |candidate| candidate.media_type == "image/png" } || icons.first
     response.headers["Cache-Control"] = "no-store"
     redirect_to icon ? favicon_path(icon) : NEUTRAL_FAVICON_PATH
   end
@@ -55,7 +55,7 @@ class LandingController < ActionController::Base
   def favicon
     snapshot = artwork.snapshot
     icons = favicons(snapshot) + snapshot.values_at(*ShellRegistry::ICONS.values).compact
-    icons += intelligence_favicons.values.flat_map(&:values) if section == "intelligence"
+    icons += shared_favicons.values.flat_map(&:values) if shared_favicons
     asset = icons.find do |icon|
       icon.digest == params[:digest] && icon.extension == ".#{params[:extension]}"
     end
@@ -107,12 +107,13 @@ class LandingController < ActionController::Base
     @intelligence_artwork["continuum.intelligence_#{kind}"]
   end
 
-  def intelligence_favicons
-    return unless section == "intelligence"
-
-    APPEARANCE_MODES.index_with do |mode|
+  # Every Aletheia host uses the pinned Intelligence icons. An incomplete set
+  # falls back to the host's own Site Art icon.
+  def shared_favicons
+    icons = APPEARANCE_MODES.index_with do |mode|
       INTELLIGENCE_ICON_SIZES.index_with { |size| intelligence_asset("favicon_#{mode}_png_#{size}") }.compact
     end
+    icons if icons.values.all? { |sizes| sizes.size == INTELLIGENCE_ICON_SIZES.size }
   end
 
   def favicons(snapshot)
