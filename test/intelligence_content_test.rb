@@ -102,7 +102,6 @@ class IntelligenceContentTest < ActiveSupport::TestCase
       refresh
       assert_nil cached
     end
-    assert_raises(ArgumentError) { IntelligenceContent.new(registration: @registration.with(host: "network.harvj.com"), logger: Logger.new(@log)) }
   end
 
   test "initial lookup starts a single asynchronous fetch and returns immediately" do

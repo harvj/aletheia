@@ -1,11 +1,13 @@
 # Aletheia status
 
-## Direct sign-in redirects (candidate)
+## One Auth client and direct sign-in (candidate)
 
-Opening a hostname's `/login` now goes straight to Auth and back instead of
-passing through all three hostnames before and after. The other hostnames pick
-up the same session when they are opened. An expired session is
-renewed through Auth on the next visit. This is not deployed.
+Aletheia signs in through one Auth client, the existing Library registration.
+Network and Intelligence get their session from Library through plain
+redirects, without script-driven blank pages. An expired session is renewed
+through Auth on the next visit. This is not deployed. It needs the Library
+client in Auth's `application_logout_clients`. The Network and Intelligence
+clients can be retired after the release is accepted.
 See [unified authentication](qualification/CONTINUUM_UNIFIED_AUTH.md).
 
 ## Aletheia repository and Rails identity migration

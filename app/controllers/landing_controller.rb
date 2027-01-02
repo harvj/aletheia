@@ -15,10 +15,9 @@ class LandingController < ActionController::Base
   NEUTRAL_FAVICON_PATH = "/favicon/neutral.svg"
 
   def show
-    holder = session_holder if deliberate_navigation?
-    if holder
+    if deliberate_navigation? && resumable_session?
       response.headers["Cache-Control"] = "no-store"
-      return holder == request.host ? redirect_to("/login?resume=1") : request_shared_session(holder)
+      return sign_in_host? ? redirect_to("/login?resume=1") : request_shared_session
     end
 
     @section = section
@@ -28,7 +27,7 @@ class LandingController < ActionController::Base
     @release_label = config.release_identity&.label || "v#{config.version}"
     @footer_credit = config.shell_registry&.v4_selected? ? "harvj" : "Jim Harvey"
     @auth_session = resolve_session
-    @auth_registration = session_registration(@auth_session) if @auth_session
+    @auth_registration = auth_registration if @auth_session
     snapshot = artwork.snapshot
     @background = artwork_asset(snapshot, "background")
     variants = background_variants(snapshot)

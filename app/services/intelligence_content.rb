@@ -4,7 +4,6 @@ require "timeout"
 
 # The cache and refresher belong to the single Continuum web process.
 class IntelligenceContent
-  HOST = "intelligence.harvj.com".freeze
   PAGE = URI("#{AletheiaAuth::ISSUER}/internal/v1/content/pages/continuum/intelligence").freeze
   MAX_BODY = 64 * 1024
   MAX_AGE = 300
@@ -13,8 +12,6 @@ class IntelligenceContent
   InvalidResponse = Class.new(StandardError)
 
   def initialize(registration:, logger:, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
-    raise ArgumentError unless registration.host == HOST && registration.callback == "https://#{HOST}/auth/callback"
-
     @registration = registration
     @logger = logger
     @clock = clock

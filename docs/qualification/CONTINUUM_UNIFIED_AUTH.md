@@ -1,15 +1,18 @@
 # Continuum unified authentication
 
-Aletheia is one application with one sign-in on three canonical hostnames.
+Aletheia is one application with one sign-in on three canonical hostnames,
+and Auth knows it as one client. That client is the existing Library
+registration, whose only callback is `https://library.harvj.com/auth/callback`.
 One PostgreSQL session record owns the verified identity, expiry and Auth
 access grant. Each hostname gets its own opaque host-only cookie for that
-record. Only the client of the hostname that signed in exchanges, introspects
-and revokes the grant. Auth registrations, callback URLs, credential profiles
-and administrator MFA are unchanged.
+record. Auth keeps Aletheia membership on the same Library registration, so
+existing access carries over unchanged.
 
-Earlier releases handed the session to all three hostnames during sign-in,
-through six script-driven blank pages. A hostname now picks the session up
-when it is first opened.
+`CONTINUUM_AUTH_REGISTRATIONS` may still hold the Network and Intelligence
+entries, so that a rollback needs no settings change. They are not used for
+sign-in. While the Intelligence entry is present, it still fetches the
+Intelligence page content from Auth. Remove it only after Auth serves that
+content to the Library client.
 
 ## Cookie and application boundary
 
@@ -29,44 +32,48 @@ cookie on a Continuum host.
 
 ## Sign-in
 
-`/login` creates the state, nonce and PKCE attempt, binds it to the browser
-with a host-only attempt cookie and redirects to Auth. The verified callback
-consumes the attempt once, creates the session and redirects to `/`. With an
-Auth session in place, the browser follows three redirects and draws only
-the destination page. `/login` with a live session is a single redirect.
+Library handles every sign-in. Its `/login` creates the state, nonce and PKCE
+attempt, binds it to the browser with a host-only attempt cookie and redirects
+to Auth. The verified callback consumes the attempt once, creates the session
+and redirects to `/`. With an Auth session in place, the browser follows three
+redirects and draws only the destination page. `/login` with a live session is
+a single redirect. Network and Intelligence have no callback.
 
-## Picking up the session on another hostname
-
-Sign-in also sets `aletheia_signed_in_at` on `harvj.com` for seven days. It
-holds only the hostname that signed in. Other
+Sign-in also sets `aletheia_signed_in=1` on `harvj.com` for seven days. Other
 harvj.com applications can read, change or remove it, so it is a hint and
 never evidence: a forged value causes at most one round of redirects.
 
-When a hostname has the hint and no live session, opening `/` or `/login`
-follows three redirects:
+## Network and Intelligence
+
+`/login` on these hostnames, or `/` with the hint and no live session, follows
+three redirects when Library has a live session:
 
 1. The hostname sets a short-lived host-only receiver cookie and sends its
-   SHA-256 challenge to `/auth/share` on the hinted hostname.
-2. That hostname checks its own session cookie, then returns a random ticket
-   to `/auth/join`. Only canonical Aletheia hostnames are accepted.
+   SHA-256 challenge to `/auth/share` on Library.
+2. Library checks its own session cookie, then returns a random ticket to
+   `/auth/join`. Only canonical Aletheia hostnames are accepted.
 3. `/auth/join` redeems the ticket, sets a new session cookie and opens `/`.
+
+If Library has no live session, step 2 first signs in through Auth. The
+OIDC attempt stores the destination and challenge on the server, and the
+callback sends the ticket. That is five redirects in total.
 
 A ticket works once, for 30 seconds, on one hostname, and only in the browser
 whose receiver cookie matches the challenge. It appears in a URL, like an
 OIDC code, and is useless without that cookie. Only its digest is stored.
-`/` verifies the session with Auth before showing it. If there is no session
-to share, the hint is removed and the browser continues to Auth, as below. Visitors without the hint are never redirected.
+`/` verifies the session with Auth before showing it. If a ticket cannot be
+redeemed or Auth is unavailable, the hint is removed and the public page is
+shown. Visitors without the hint are never redirected from `/`.
 
 ## Renewal
 
 A session still lasts at most five minutes, and every page load checks it
 with Auth. When it has expired, opening `/` with the hint signs in again
-through Auth. With an Auth session, that takes four redirects, or six on a
-hostname other than the one that signed in, and no password. Without one, the
-person sees Auth's login page once. The hint is removed first, so opening
+through Auth. With an Auth session, that takes four redirects on Library or
+five on Network and Intelligence, and no password. Without one, the person sees Auth's login page once. The hint is removed first, so opening
 Aletheia again shows the public page.
 
-This uses the existing Auth clients and settings. It stores no refresh token.
+This uses the existing Library client. It stores no refresh token.
 Renewal happens only when a person opens a page: an open page whose session
 expires stops listing applications and does not reload, so it cannot keep an
 unattended Auth session in use. If Auth reports the grant as ended, the
@@ -86,15 +93,16 @@ request, which ends the Auth session in this browser, so signing in again
 needs the password. Other browsers stay signed in.
 
 Auth accepts the request only from clients listed in its protected
-`application_logout_clients` setting. List all three Aletheia clients before
-release. If one is missing, or Auth does not confirm for another reason,
+`application_logout_clients` setting. List the Library client before
+release. If it is missing, or Auth does not confirm for another reason,
 Aletheia is still signed out on all three hostnames and the grant is revoked.
 A plain page says that the Auth sign-out is unconfirmed, and for one day the
 next Aletheia sign-in in this browser asks for the password (`prompt=login`).
 Other applications can still sign in through the remaining Auth session.
 
-The handoff columns on `aletheia_oidc_attempts` are unused. They remain so
-that an application rollback needs no migration.
+`receiver_bindings` on `aletheia_oidc_attempts` holds the destination of a
+sign-in that started on Network or Intelligence. The other handoff column is
+unused and remains so that an application rollback needs no migration.
 
 ## Qualification boundary
 
