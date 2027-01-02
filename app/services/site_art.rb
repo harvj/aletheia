@@ -93,7 +93,7 @@ class SiteArt
     extension = match[2]
     if identifier.end_with?("_favicon_png")
       return unless extension == ".png"
-    elsif identifier.end_with?("_favicon")
+    elsif identifier.end_with?("_favicon", ".favicon", ".favicon_staging")
       return unless %w[.svg .png].include?(extension)
     end
 

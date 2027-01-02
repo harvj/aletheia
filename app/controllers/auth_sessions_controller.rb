@@ -155,9 +155,8 @@ class AuthSessionsController < ActionController::Base
     expires = [evidence.expires_at, record.expires_at].min
     return head :no_content unless expires.future?
 
-    registry = Rails.application.config.x.shell_registry
     render json: { username: evidence.username, ttl_ms: ((expires - Time.current) * 1000).floor,
-      destinations: registry.destinations(evidence.destinations) }
+      destinations: shell_destinations(evidence.destinations) }
   rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
     head :no_content
   end
@@ -171,6 +170,15 @@ class AuthSessionsController < ActionController::Base
   end
 
   private
+
+  def shell_destinations(ids)
+    config = Rails.application.config.x
+    snapshot = config.site_art.snapshot
+    config.shell_registry.destinations(ids).map do |entry|
+      icon = snapshot[ShellRegistry::ICONS[entry["id"]]]
+      icon ? entry.merge("icon" => "/favicon/#{icon.digest}#{icon.extension}") : entry
+    end
+  end
 
   def retire_session(record)
     return unless record && AletheiaSession.where(id: record.id).delete_all == 1

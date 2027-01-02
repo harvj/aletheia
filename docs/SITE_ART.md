@@ -6,6 +6,11 @@
 | Library | `continuum.library_background` | `continuum.library_favicon` | `continuum.library_favicon_png` |
 | Intelligence | `continuum.intelligence_background` | `continuum.intelligence_favicon` | `continuum.intelligence_favicon_png` |
 
+The application menu uses the current `muzeum.favicon`, `remote-gaming.favicon`,
+`remote-gaming.favicon_staging`, `continuum-engine.favicon` and `auth.favicon`
+records from the same snapshot. A missing record keeps the icon bundled in
+`public/identity/application-icons`.
+
 During the rename and rollback window, Site Art publishes an `aletheia.*`
 alias for each `continuum.*` record. Aletheia tries the new key first and uses
 the legacy key from the same verified snapshot when the new key is absent.

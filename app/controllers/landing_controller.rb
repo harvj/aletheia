@@ -45,7 +45,9 @@ class LandingController < ActionController::Base
   end
 
   def favicon
-    asset = favicons(artwork.snapshot).find do |icon|
+    snapshot = artwork.snapshot
+    icons = favicons(snapshot) + snapshot.values_at(*ShellRegistry::ICONS.values).compact
+    asset = icons.find do |icon|
       icon.digest == params[:digest] && icon.extension == ".#{params[:extension]}"
     end
     return head :not_found unless asset

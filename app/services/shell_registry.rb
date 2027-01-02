@@ -6,10 +6,25 @@ class ShellRegistry
   MAX_BYTES = 1024 * 1024
   EXCLUDED = %w[auth infrastructure site-art staging].freeze
 
+  V4_VERSIONS = %w[4.0.0 4.1.0].freeze
   V4_ENTRY_ROOTS = {
+    "muzeum" => "https://muzeum.fm/",
     "remote-gaming" => "https://gaming.harvj.com/",
     "remote-gaming-development" => "https://dev-gaming.harvj.com/",
     "continuum-engine" => "https://funding.harvj.com/"
+  }.freeze
+
+  # Auth is not in the signed catalogue, so its entry is fixed here and links to the issuer.
+  AUTH_ID = "auth"
+  AUTH_ENTRY = { "id" => AUTH_ID, "name" => "Auth", "canonical_url" => "#{AletheiaAuth::ISSUER}/" }.freeze
+
+  # Site Art records for the application menu. A missing record keeps the bundled icon.
+  ICONS = {
+    "muzeum" => "muzeum.favicon",
+    "remote-gaming" => "remote-gaming.favicon",
+    "remote-gaming-development" => "remote-gaming.favicon_staging",
+    "continuum-engine" => "continuum-engine.favicon",
+    AUTH_ID => "auth.favicon"
   }.freeze
 
   def initialize(path, v4_manifest: nil)
@@ -27,7 +42,8 @@ class ShellRegistry
   def destinations(ids)
     @mutex.synchronize do
       refresh
-      @entries.select { |entry| entry["id"] != "continuum" && ids.include?(entry["id"]) }
+      entries = @entries.select { |entry| entry["id"] != "continuum" && ids.include?(entry["id"]) }
+      ids.include?(AUTH_ID) ? entries + [AUTH_ENTRY] : entries
     end
   end
 
@@ -57,7 +73,7 @@ class ShellRegistry
 
       destination = entry.slice("id", "name", "canonical_url")
       root = destination.fetch("canonical_url")
-      if data["specification_version"] == "4.0.0" && V4_ENTRY_ROOTS[destination.fetch("id")] == root
+      if V4_VERSIONS.include?(data["specification_version"]) && V4_ENTRY_ROOTS[destination.fetch("id")] == root
         destination["entry_url"] = root + "login"
       end
       destination.transform_values(&:freeze).freeze
@@ -72,7 +88,7 @@ class ShellRegistry
     return false unless version.is_a?(String)
     return version.match?(/\A1\.\d+\.\d+\z/) if @v4_manifest.nil?
 
-    version == "4.0.0" && v4_selected? &&
+    V4_VERSIONS.include?(version) && v4_selected? &&
       data["manifest_sha256"] == @v4_manifest
   end
 

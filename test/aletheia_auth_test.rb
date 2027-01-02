@@ -14,12 +14,12 @@ class AletheiaAuthTest < ActiveSupport::TestCase
     grant = "test-token"
     now = Time.current.to_i
     data = {
-      "version" => "1", "iss" => AletheiaAuth::ISSUER, "aud" => @registration.id, "sub" => "verified-subject",
+      "version" => "3", "iss" => AletheiaAuth::ISSUER, "aud" => @registration.id, "sub" => "verified-subject",
       "grant_binding" => Digest::SHA256.hexdigest(grant), "preferred_username" => "jim",
       "eligible_destination_ids" => %w[muzeum remote-gaming], "iat" => now, "exp" => now + 60
     }
     @auth.define_singleton_method(:introspect) do |token, options|
-      raise ArgumentError unless token == grant && options == { "application_shell_version" => "1" }
+      raise ArgumentError unless token == grant && options == { "application_shell_version" => "3" }
 
       { "active" => true, "application_shell" => data }
     end
