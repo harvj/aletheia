@@ -2,6 +2,8 @@
 
 let displayed = document.querySelector("img.background");
 let selection = 0;
+const themedIcons = [...document.querySelectorAll("link[data-appearance-icon]")]
+  .map(icon => [icon, icon.getAttribute("href")]);
 
 function install(image, mode) {
   const presentation = JSON.parse(image.dataset.artPresentation);
@@ -24,8 +26,8 @@ function install(image, mode) {
   body.dataset.artReady = "";
   if (mode && body.classList.contains("intelligence")) {
     body.dataset.appearance = mode;
-    for (const icon of document.querySelectorAll("link[data-appearance-icon]")) {
-      const href = icon.dataset[mode];
+    for (const [icon, light] of themedIcons) {
+      const href = mode === "dark" ? icon.dataset.appearanceIcon : light;
       if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
     }
   }

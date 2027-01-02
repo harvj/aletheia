@@ -88,3 +88,18 @@ the Network appearance control. The anonymous page follows the system setting
 until a visitor chooses a mode. A single remaining variant can render on its
 own when the original Network ID is absent, and it leaves any saved preference
 intact. Library and Intelligence use their single approved backgrounds.
+
+## Intelligence mountain artwork
+
+Intelligence uses the Site Art release pinned in
+`artwork/intelligence/manifest.json`. The bundle keeps the public manifest
+intact and includes the two background PNGs and the 16, 32 and 48 pixel
+favicons for both themes. The existing Site Art verifier checks the manifest
+digest and all eight required files before they are used. The shared snapshot
+continues to provide legacy and fallback records for Intelligence and all
+artwork for Network and Library.
+
+Intelligence reuses the shared System, Light and Dark appearance control and
+the `continuum-appearance` preference key. The view changes the digest-addressed
+favicon links when it installs the decoded background and its role-specific
+foregrounds. The default `/favicon.ico` target is the light 48-pixel PNG.

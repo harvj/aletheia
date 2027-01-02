@@ -250,6 +250,10 @@ body:has(.appearance:not([hidden])) footer {
 }
 
 @media (max-width: 480px) {
+  /* Keep the credit above the brightest foreground rocks in the portrait crop. */
+  body.intelligence[data-appearance="dark"] footer {
+    padding-bottom: max(36px, env(safe-area-inset-bottom));
+  }
   body:has(.appearance[open]) footer {
     --panel-clearance: calc(var(--appearance-panel-width) + var(--appearance-inset-right));
     max-width: calc(100% - var(--panel-clearance));
