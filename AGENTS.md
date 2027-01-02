@@ -30,8 +30,9 @@
 
 Continuum consumes the published Site Art snapshot with read-only access.
 Keep the stable identifiers and schema in sync with [the Site Art contract](docs/SITE_ART.md).
-Artwork selection and source registration belong to Site Art. Keep host-specific
-icons and backgrounds on the same verified 30-second snapshot, with local
+Artwork selection and source registration belong to Site Art. All hosts share
+the favicon set pinned in `artwork/intelligence`. Keep host-specific backgrounds
+and fallback icons on the same verified 30-second snapshot, with local
 neutral fallbacks and content-addressed asset URLs. Verify changes with
 synthetic fixtures in both repositories before registering any artwork.
 

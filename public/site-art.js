@@ -24,8 +24,8 @@ function install(image, mode) {
     displayed = image;
   }
   body.dataset.artReady = "";
-  if (mode && body.classList.contains("intelligence")) {
-    body.dataset.appearance = mode;
+  if (mode) {
+    if (body.classList.contains("intelligence")) body.dataset.appearance = mode;
     for (const [icon, light] of themedIcons) {
       const href = mode === "dark" ? icon.dataset.appearanceIcon : light;
       if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);

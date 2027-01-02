@@ -259,5 +259,7 @@ Resume with `python3 -m unittest discover -s tests -v` and
 
 Intelligence v0.4.1 adds System, Light and Dark to the existing layout. It
 pins the verified golden and moonless mountain scenes and their theme icons
-from Site Art. Network and Library retain their own artwork selection.
+from Site Art. Network and Library retain their own background selection.
+v0.4.2 uses the same theme icons on Network and Library, which had no favicon
+assigned in Site Art. It is not deployed.
 [Site Art contract](SITE_ART.md#intelligence-mountain-artwork)
