@@ -18,7 +18,7 @@ class LandingController < ActionController::Base
     holder = session_holder if deliberate_navigation?
     if holder
       response.headers["Cache-Control"] = "no-store"
-      return request_shared_session(holder)
+      return holder == request.host ? redirect_to("/login?resume=1") : request_shared_session(holder)
     end
 
     @section = section

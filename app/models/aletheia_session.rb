@@ -1,8 +1,9 @@
 class AletheiaSession < ActiveRecord::Base
   has_many :aletheia_session_handles
 
-  def self.for_cookie(host, digest)
-    active = where(active: true).where("expires_at > ?", Time.current)
+  def self.for_cookie(host, digest, expired: false)
+    active = where(active: true)
+    active = active.where("expires_at > ?", Time.current) unless expired
     active.find_by(host:, token_digest: digest) ||
       active.joins(:aletheia_session_handles).find_by(aletheia_session_handles: { host:, token_digest: digest })
   end

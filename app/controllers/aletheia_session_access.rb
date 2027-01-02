@@ -7,6 +7,9 @@ module AletheiaSessionAccess
   HINT_COOKIE = "aletheia_signed_in_at".freeze
   # Also visible to them. It only makes the next sign-in on any Aletheia site ask for the password.
   REAUTHENTICATE_COOKIE = "aletheia_reauthenticate".freeze
+  # Auth's longest browser session. Cookies and expired records are kept this long so that a
+  # person can be signed in again through Auth, and log out, after the session itself expires.
+  REMEMBER = 7.days
   OPAQUE = /\A[0-9a-f]{64}\z/
 
   private
@@ -19,11 +22,11 @@ module AletheiaSessionAccess
     @auth_provider ||= Rails.application.config.x.auth_provider.call(auth_registration)
   end
 
-  def stored_session
+  def stored_session(expired: false)
     token = cookies[SESSION_COOKIE]
     return unless auth_registration && token.is_a?(String) && OPAQUE.match?(token)
 
-    record = AletheiaSession.for_cookie(request.host, Digest::SHA256.hexdigest(token))
+    record = AletheiaSession.for_cookie(request.host, Digest::SHA256.hexdigest(token), expired:)
     record if record && session_registration(record)
   end
 
@@ -44,6 +47,7 @@ module AletheiaSessionAccess
       unless session_provider(record).active?(record.access_grant, subject: record.subject)
         record.destroy!
         cookies.delete(SESSION_COOKIE, secure: true, path: "/")
+        clear_shared_cookie(HINT_COOKIE)
         return
       end
       @grant_active = true
@@ -66,21 +70,21 @@ module AletheiaSessionAccess
       [request.headers["Purpose"], request.headers["Sec-Purpose"]].none? { |value| value.to_s.include?("prefetch") }
   end
 
-  # Another Aletheia site that may hold this browser's session, when this one has none.
+  # The Aletheia site that last signed this browser in, when this site has no live session.
   def session_holder
-    holder = (AletheiaAuth::HOSTS - [request.host]).find { |host| host == cookies[HINT_COOKIE] }
+    holder = AletheiaAuth::HOSTS.find { |host| host == cookies[HINT_COOKIE] }
     holder if holder && auth_registration && !stored_session
   rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError
     nil
   end
 
   # Ask the holder for a ticket that only this browser can redeem here.
-  def request_shared_session(holder, login: nil)
+  def request_shared_session(holder)
     # Two tabs opened together share one receiver cookie.
     browser = cookies[RECEIVER_COOKIE]
     browser = SecureRandom.hex(32) unless browser && OPAQUE.match?(browser)
     write_opaque_cookie(RECEIVER_COOKIE, browser, 1.minute.from_now)
-    query = { to: request.host, challenge: Digest::SHA256.hexdigest(browser), login: }.compact
+    query = { to: request.host, challenge: Digest::SHA256.hexdigest(browser) }
     redirect_to "https://#{holder}/auth/share?#{query.to_query}", allow_other_host: true
   end
 

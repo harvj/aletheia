@@ -37,8 +37,8 @@ the destination page. `/login` with a live session is a single redirect.
 
 ## Picking up the session on another hostname
 
-Sign-in also sets `aletheia_signed_in_at` on `harvj.com`, with the same
-expiry as the session. It holds only the hostname that signed in. Other
+Sign-in also sets `aletheia_signed_in_at` on `harvj.com` for seven days. It
+holds only the hostname that signed in. Other
 harvj.com applications can read, change or remove it, so it is a hint and
 never evidence: a forged value causes at most one round of redirects.
 
@@ -55,8 +55,26 @@ A ticket works once, for 30 seconds, on one hostname, and only in the browser
 whose receiver cookie matches the challenge. It appears in a URL, like an
 OIDC code, and is useless without that cookie. Only its digest is stored.
 `/` verifies the session with Auth before showing it. If there is no session
-to share, the hint is removed and `/` stays public or `/login` continues to
-Auth. Visitors without the hint are never redirected.
+to share, the hint is removed and the browser continues to Auth, as below. Visitors without the hint are never redirected.
+
+## Renewal
+
+A session still lasts at most five minutes, and every page load checks it
+with Auth. When it has expired, opening `/` with the hint signs in again
+through Auth. With an Auth session, that takes four redirects, or six on a
+hostname other than the one that signed in, and no password. Without one, the
+person sees Auth's login page once. The hint is removed first, so opening
+Aletheia again shows the public page.
+
+This uses the existing Auth clients and settings. It stores no refresh token.
+Renewal happens only when a person opens a page: an open page whose session
+expires stops listing applications and does not reload, so it cannot keep an
+unattended Auth session in use. If Auth reports the grant as ended, the
+session and the hint are removed and automatic sign-in stops.
+
+Session cookies and expired records are kept for seven days, Auth's longest
+session, so that logout can still end the Auth session. An expired record
+grants nothing else.
 
 ## Logout
 
@@ -74,7 +92,6 @@ Aletheia is still signed out on all three hostnames and the grant is revoked.
 A plain page says that the Auth sign-out is unconfirmed, and for one day the
 next Aletheia sign-in in this browser asks for the password (`prompt=login`).
 Other applications can still sign in through the remaining Auth session.
-The same page appears if the local session had already expired.
 
 The handoff columns on `aletheia_oidc_attempts` are unused. They remain so
 that an application rollback needs no migration.

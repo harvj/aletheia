@@ -4,7 +4,8 @@
 
 Opening a hostname's `/login` now goes straight to Auth and back instead of
 passing through all three hostnames before and after. The other hostnames pick
-up the same session when they are opened. This is not deployed.
+up the same session when they are opened. An expired session is
+renewed through Auth on the next visit. This is not deployed.
 See [unified authentication](qualification/CONTINUUM_UNIFIED_AUTH.md).
 
 ## Aletheia repository and Rails identity migration

@@ -229,7 +229,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
 
       AletheiaSession.update_all(expires_at: 1.second.ago)
       destinations(old_context)
-      assert_response :unauthorized
+      assert_response :no_content
       sign_in
       destinations(old_context)
       assert_response :unauthorized
@@ -354,9 +354,77 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       host! "intelligence.harvj.com"
       get "/login"
       2.times { visit_redirect }
-      assert_redirected_to "/login"
+      assert_redirected_to "/login?resume=1"
       visit_redirect
       assert response.location.start_with?("#{AletheiaAuth::ISSUER}/authorize?")
+
+      # A person who stops at Auth's login page can still open the public page.
+      get "/"
+      assert_response :ok
+      assert_select ".shell-session", count: 0
+    end
+
+    test "an expired session is renewed through Auth on the next visit to any site" do
+      sign_in
+      host! "library.harvj.com"
+      open_directly("/")
+      AletheiaSession.update_all(expires_at: 1.second.ago)
+      host! "network.harvj.com"
+      assert_equal 3, open_directly("/") # A browser also follows Auth's own redirect.
+      assert_select ".shell-session-name", text: "jim"
+      assert_equal 1, AletheiaSession.count
+      assert_nil @providers.fetch("network.harvj.com").revoked
+
+      host! "library.harvj.com"
+      assert_equal 3, open_directly("/")
+      assert_select ".shell-session-name", text: "jim"
+
+      AletheiaSession.update_all(expires_at: 1.second.ago)
+      assert_equal 5, open_directly("/")
+      assert_equal "library.harvj.com", AletheiaSession.sole.host
+      assert_select ".shell-session-name", text: "jim"
+    end
+
+    test "an ended grant shows the public page and stops automatic sign-in" do
+      sign_in
+      @providers.fetch("network.harvj.com").active = false
+      2.times do
+        get "/"
+        assert_response :ok
+        assert_select ".shell-session", count: 0
+      end
+      host! "library.harvj.com"
+      get "/"
+      assert_response :ok
+    end
+
+    test "logout after expiry still ends the Auth session" do
+      sign_in
+      get "/"
+      token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
+      AletheiaSession.update_all(expires_at: 1.hour.ago)
+      post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
+      assert_redirected_to "/"
+      assert_equal "grant", @providers.fetch("network.harvj.com").ended
+      get "/"
+      assert_response :ok
+    end
+
+    test "an Auth outage during renewal falls back to the public page" do
+      sign_in
+      AletheiaSession.update_all(expires_at: 1.second.ago)
+      provider = @providers.fetch("network.harvj.com")
+      provider.define_singleton_method(:authorization_url) { |_attempt, **| raise AletheiaAuth::Unavailable }
+      assert_equal 2, open_directly("/")
+      assert_select ".shell-session", count: 0
+    end
+
+    test "records are kept for logout only as long as an Auth session can last" do
+      sign_in
+      AletheiaSession.update_all(expires_at: 8.days.ago)
+      old = AletheiaSession.sole.id
+      sign_in
+      refute AletheiaSession.exists?(old)
     end
 
     test "a site with a leftover cookie picks up the next sign-in" do
@@ -371,16 +439,18 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       assert_select ".shell-session-name", text: "jim"
     end
 
-    test "a stale or forged hint ends at the public page without a loop" do
+    test "a stale or forged hint leads to Auth at most once" do
       sign_in
       AletheiaSession.delete_all
       host! "library.harvj.com"
-      assert_equal 3, open_directly("/")
-      assert_select ".shell-session", count: 0
+      get "/"
+      3.times { visit_redirect }
+      assert response.location.start_with?("#{AletheiaAuth::ISSUER}/authorize?")
       get "/"
       assert_response :ok
+      assert_select ".shell-session", count: 0
 
-      ["evil.example", "auth.harvj.com", "library.harvj.com"].each do |value|
+      ["evil.example", "auth.harvj.com"].each do |value|
         reset!
         https!
         host! "library.harvj.com"
@@ -429,6 +499,10 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
     # Integration cookies ignore ports but honor hosts and domains, as a browser does.
     def visit_redirect
       target = URI(response.location)
+      if target.host == "auth.harvj.com" # A person with an Auth session goes straight back.
+        query = URI.decode_www_form(target.query).to_h
+        target = URI("#{query.fetch("redirect_uri")}?#{URI.encode_www_form(code: "verified-test-code", state: query.fetch("state"))}")
+      end
       host! target.host
       get target.request_uri
       (@cookies_written ||= []).concat(Array(response.headers["Set-Cookie"]))
@@ -459,7 +533,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       cookies_written = Array(response.headers["Set-Cookie"]).join("\n")
       assert_includes cookies_written, "__Host-continuum-oidc="
       assert_includes cookies_written, "secure"
-      refute_match(/domain=/i, cookies_written)
+      refute_match(/__Host-[^\n]*domain=/i, cookies_written)
       assert_includes response.location, "redirect_uri=#{CGI.escape("https://#{request.host}/auth/callback")}"
       authorization_state
     end
