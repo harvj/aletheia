@@ -5,6 +5,8 @@ module AletheiaSessionAccess
   # The only cookie other harvj.com apps can see or set. It names the site that signed in and
   # grants nothing: the named site still has to prove that it holds the session.
   HINT_COOKIE = "aletheia_signed_in_at".freeze
+  # Also visible to them. It only makes the next sign-in on any Aletheia site ask for the password.
+  REAUTHENTICATE_COOKIE = "aletheia_reauthenticate".freeze
   OPAQUE = /\A[0-9a-f]{64}\z/
 
   private
@@ -82,13 +84,13 @@ module AletheiaSessionAccess
     redirect_to "https://#{holder}/auth/share?#{query.to_query}", allow_other_host: true
   end
 
-  def write_hint(expiry)
-    cookies[HINT_COOKIE] = { value: request.host, domain: "harvj.com", expires: expiry, secure: true, httponly: true,
-      same_site: :lax, path: "/" }
+  def write_shared_cookie(name, value, expiry)
+    cookies[name] = { value:, domain: "harvj.com", expires: expiry, secure: true, httponly: true, same_site: :lax,
+      path: "/" }
   end
 
-  def clear_hint
-    cookies.delete(HINT_COOKIE, domain: "harvj.com", secure: true, path: "/")
+  def clear_shared_cookie(name)
+    cookies.delete(name, domain: "harvj.com", secure: true, path: "/")
   end
 
   def write_opaque_cookie(name, value, expiry)

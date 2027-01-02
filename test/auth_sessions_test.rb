@@ -8,18 +8,20 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
     self.use_transactional_tests = false
 
     class Provider
-      attr_accessor :active, :calls, :username, :eligible, :outage, :evidence_outage
-      attr_reader :revoked
+      attr_accessor :active, :calls, :username, :eligible, :outage, :evidence_outage, :logout_allowed
+      attr_reader :revoked, :ended, :prompt
 
       def initialize(registration)
         @registration = registration
         @active = true
+        @logout_allowed = true
         @username = "jim"
         @eligible = %w[continuum-engine continuum muzeum]
         @calls = 0
       end
 
-      def authorization_url(attempt)
+      def authorization_url(attempt, prompt: nil)
+        @prompt = prompt
         "#{AletheiaAuth::ISSUER}/authorize?#{URI.encode_www_form(state: attempt.state, redirect_uri: @registration.callback)}"
       end
 
@@ -40,6 +42,13 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         raise AletheiaAuth::Unavailable if evidence_outage
 
         AletheiaAuth::Evidence.new(username, eligible, 45.seconds.from_now) if subject == "subject"
+      end
+
+      def end_auth_session(grant)
+        return false if outage || !logout_allowed
+
+        @ended = grant
+        true
       end
 
       def revoke(grant)
@@ -229,7 +238,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
       @providers.fetch("network.harvj.com").outage = true
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
-      assert_response :see_other
+      assert_response :ok
       assert_empty AletheiaSession.all
       get "/"
       assert_select ".shell-session", count: 0
@@ -255,7 +264,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
 
     test "an Auth outage at sign-in leaves no usable attempt" do
       provider = @providers.fetch("network.harvj.com")
-      provider.define_singleton_method(:authorization_url) { |_attempt| raise AletheiaAuth::Unavailable }
+      provider.define_singleton_method(:authorization_url) { |_attempt, **| raise AletheiaAuth::Unavailable }
       get "/login"
       assert_response :service_unavailable
       assert_empty AletheiaOidcAttempt.all
@@ -298,7 +307,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       assert_response :unprocessable_content
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://#{request.host}" }
       assert_response :see_other
-      assert_equal "grant", @providers.fetch("network.harvj.com").revoked
+      assert_equal ["grant", nil, nil], @providers.values.map(&:ended)
       assert_equal [elsewhere], AletheiaSession.all.to_a
       @providers.each_key do |host|
         host! host
@@ -306,6 +315,32 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         assert_response :ok
         assert_select ".shell-session", count: 0
       end
+    end
+
+    test "without Auth's approval, logout still ends every site and the next sign-in asks for the password" do
+      @providers.each_value { |provider| provider.logout_allowed = false }
+      sign_in
+      host! "library.harvj.com"
+      open_directly("/")
+      get "/"
+      token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
+      post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://library.harvj.com" }
+      assert_response :ok
+      assert_select "a[href='https://auth.harvj.com/logout']"
+      assert_empty AletheiaSession.all
+      assert_equal "grant", @providers.fetch("network.harvj.com").revoked
+      @providers.each_key do |host|
+        host! host
+        get "/"
+        assert_select ".shell-session", count: 0
+      end
+
+      host! "intelligence.harvj.com"
+      sign_in
+      assert_equal "login", @providers.fetch("intelligence.harvj.com").prompt
+      AletheiaSession.delete_all
+      sign_in
+      assert_nil @providers.fetch("intelligence.harvj.com").prompt
     end
 
     test "login on another site joins the session, or continues to Auth when it has ended" do

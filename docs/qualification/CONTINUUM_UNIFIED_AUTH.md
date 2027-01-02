@@ -60,11 +60,21 @@ Auth. Visitors without the hint are never redirected.
 
 ## Logout
 
-Logout is CSRF protected. It deletes the shared record, which ends the
-session on all three hostnames in this browser at once, and revokes the
-grant. Other browsers and the Auth session are unaffected. During an issuer
-outage the session still ends immediately, and the grant remains bounded by
-its short expiry.
+Logout is CSRF protected and covers this browser only. It deletes the shared
+record first, which ends the session on all three hostnames at once whatever
+Auth answers. It then sends Auth's
+[application logout](https://github.com/harvj/auth/blob/main/docs/integrations/application-logout.md)
+request, which ends the Auth session in this browser, so signing in again
+needs the password. Other browsers stay signed in.
+
+Auth accepts the request only from clients listed in its protected
+`application_logout_clients` setting. List all three Aletheia clients before
+release. If one is missing, or Auth does not confirm for another reason,
+Aletheia is still signed out on all three hostnames and the grant is revoked.
+A plain page says that the Auth sign-out is unconfirmed, and for one day the
+next Aletheia sign-in in this browser asks for the password (`prompt=login`).
+Other applications can still sign in through the remaining Auth session.
+The same page appears if the local session had already expired.
 
 The handoff columns on `aletheia_oidc_attempts` are unused. They remain so
 that an application rollback needs no migration.

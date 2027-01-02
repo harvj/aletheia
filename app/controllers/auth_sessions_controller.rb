@@ -19,7 +19,8 @@ class AuthSessionsController < ActionController::Base
       browser_digest: Digest::SHA256.hexdigest(browser), state: SecureRandom.hex(32),
       nonce: SecureRandom.hex(32), verifier: SecureRandom.urlsafe_base64(64), started: true, expires_at: expires)
     write_opaque_cookie(ATTEMPT_COOKIE, browser, expires)
-    redirect_to auth_provider.authorization_url(attempt), allow_other_host: true
+    prompt = "login" if cookies[REAUTHENTICATE_COOKIE]
+    redirect_to auth_provider.authorization_url(attempt, prompt:), allow_other_host: true
   rescue AletheiaAuth::Unavailable
     attempt&.destroy!
     head :service_unavailable
@@ -54,7 +55,7 @@ class AuthSessionsController < ActionController::Base
       redirect_to "/"
     else
       # Without the hint, the next request shows the public page or signs in through Auth.
-      clear_hint
+      clear_shared_cookie(HINT_COOKIE)
       redirect_to params[:login] ? "/login" : "/"
     end
   end
@@ -86,7 +87,8 @@ class AuthSessionsController < ActionController::Base
     retire_session(previous)
     reset_session
     write_opaque_cookie(SESSION_COOKIE, token, identity.expires_at)
-    write_hint(identity.expires_at)
+    write_shared_cookie(HINT_COOKIE, request.host, identity.expires_at)
+    clear_shared_cookie(REAUTHENTICATE_COOKIE)
     redirect_to "/"
   rescue AletheiaAuth::Invalid, ArgumentError
     head :bad_request
@@ -115,12 +117,16 @@ class AuthSessionsController < ActionController::Base
   end
 
   def destroy
-    retire_session(stored_session)
-    clear_hint
+    confirmed = end_browser_sign_in(stored_session)
+    clear_shared_cookie(HINT_COOKIE)
     cookies.delete(SESSION_COOKIE, secure: true, path: "/")
     cookies.delete(ATTEMPT_COOKIE, secure: true, path: "/")
     reset_session
-    redirect_to "/", status: :see_other
+    return redirect_to "/", status: :see_other if confirmed
+
+    # Auth may still have a session here, so the next sign-in must ask for the password.
+    write_shared_cookie(REAUTHENTICATE_COOKIE, "1", 1.day.from_now)
+    render :logout_unconfirmed
   end
 
   private
@@ -132,6 +138,20 @@ class AuthSessionsController < ActionController::Base
       icon = snapshot[ShellRegistry::ICONS[entry["id"]]]
       icon ? entry.merge("icon" => "/favicon/#{icon.digest}#{icon.extension}") : entry
     end
+  end
+
+  # Deleting the record signs out all three sites here, whatever Auth answers. Auth then ends
+  # its own session in this browser. Other browsers stay signed in.
+  def end_browser_sign_in(record)
+    return false unless record && AletheiaSession.where(id: record.id).delete_all == 1
+
+    provider = session_provider(record)
+    return true if provider.end_auth_session(record.access_grant)
+
+    provider.revoke(record.access_grant)
+    false
+  rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
+    false
   end
 
   def live_session
