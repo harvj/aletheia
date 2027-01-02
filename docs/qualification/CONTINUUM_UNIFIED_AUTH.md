@@ -8,7 +8,7 @@ without a prompt. Auth registrations, callback URLs, credential profiles
 and administrator MFA are unchanged.
 
 Releases before this change shared one session record between the three
-hostnames. The browser handoff that set it up added five script-driven
+hostnames. The browser handoff that set it up added six script-driven
 blank pages to almost every sign-in, because the session lasts at most
 five minutes.
 
