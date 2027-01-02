@@ -181,9 +181,34 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       destinations(context)
       rows = response.parsed_body.fetch("destinations")
       assert_equal %w[muzeum continuum-engine], rows.pluck("id")
-      refute rows.first.key?("entry_url")
+      assert_equal "https://muzeum.fm/login", rows.first.fetch("entry_url")
       assert_equal "https://funding.harvj.com/", rows.last.fetch("canonical_url")
       assert_equal "https://funding.harvj.com/login", rows.last.fetch("entry_url")
+
+      write_registry(3, %w[muzeum continuum], version: "4.1.0", manifest:)
+      destinations(context)
+      assert_equal %w[muzeum], response.parsed_body.fetch("destinations").pluck("id")
+    end
+
+    test "Auth is listed last for its administrators and live icons come from the verified snapshot" do
+      write_registry(1, %w[muzeum continuum-engine continuum])
+      sign_in
+      icon = SiteArt::Asset.new("c" * 64, ".svg", "image/svg+xml", "<svg/>", nil, nil)
+      art = Struct.new(:snapshot).new({ "auth.favicon" => icon })
+      previous, @config.site_art = @config.site_art, art
+      @providers.fetch("network.harvj.com").eligible = %w[auth muzeum]
+      destinations(AletheiaSession.sole.shell_context)
+      rows = response.parsed_body.fetch("destinations")
+      assert_equal %w[muzeum auth], rows.pluck("id")
+      refute rows.first.key?("icon")
+      assert_equal ["https://auth.harvj.com/", "/favicon/#{"c" * 64}.svg"], rows.last.values_at("canonical_url", "icon")
+
+      get rows.last.fetch("icon")
+      assert_response :ok
+      assert_equal ["image/svg+xml", "<svg/>"], [response.media_type, response.body]
+      assert_includes response.headers["Content-Security-Policy"], "sandbox"
+    ensure
+      @config.site_art = previous if previous
     end
 
     test "session expiry, replacement context and CSRF-protected local logout" do

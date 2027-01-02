@@ -10,7 +10,39 @@ let pending;
 let expiry;
 let expiresAt = 0;
 let suspended = false;
-const iconIds = new Set(["muzeum", "remote-gaming", "remote-gaming-development", "continuum", "continuum-engine"]);
+const bundledIcons = new Map([
+  ...["muzeum", "remote-gaming", "remote-gaming-development", "continuum", "continuum-engine"]
+    .map(id => [id, `/identity/application-icons/${id}.svg`]),
+  ["auth", "/identity/application-icons/auth.png"]
+]);
+
+// Show the current Site Art icon, then the bundled icon, then the text link alone.
+function applicationIcon(id, live) {
+  const bundled = bundledIcons.get(id);
+  if (!bundled) return undefined;
+  const icon = document.createElement("img");
+  icon.className = "shell-application-icon";
+  icon.alt = "";
+  icon.dataset.icon = live ?? bundled;
+  icon.addEventListener("error", () => {
+    if (icon.getAttribute("src") === bundled) icon.remove();
+    else icon.src = bundled;
+  });
+  icon.src = icon.dataset.icon;
+  return icon;
+}
+
+async function updateIcon(link, replacement) {
+  const current = link.querySelector("img");
+  const next = replacement.querySelector("img");
+  if (!current || !next || current.dataset.icon === next.dataset.icon) return;
+  try {
+    await next.decode();
+    current.replaceWith(next);
+  } catch {
+    // Keep the displayed icon. The next refresh tries again.
+  }
+}
 
 function clearDestinations() {
   clearTimeout(expiry);
@@ -62,14 +94,8 @@ async function refreshDestinations() {
       } else {
         link.href = url.href;
       }
-      if (iconIds.has(destination.id)) {
-        const icon = document.createElement("img");
-        icon.className = "shell-application-icon";
-        icon.alt = "";
-        icon.src = "/identity/application-icons/" + destination.id + ".svg";
-        icon.addEventListener("error", () => icon.remove(), {once:true});
-        link.append(icon);
-      }
+      const icon = applicationIcon(destination.id, destination.icon);
+      if (icon) link.append(icon);
       link.append(document.createTextNode(destination.id === "remote-gaming" ? "Remote Gaming" : destination.name));
       item.append(link);
       return item;
@@ -79,6 +105,8 @@ async function refreshDestinations() {
       link.href !== items[index].firstChild.href || link.textContent !== items[index].textContent)) {
       if (destinations.contains(document.activeElement)) opener.focus();
       destinations.replaceChildren(...items);
+    } else {
+      existing.forEach((link, index) => updateIcon(link, items[index].firstChild));
     }
     group.hidden = false;
     expiresAt = performance.now() + remaining;

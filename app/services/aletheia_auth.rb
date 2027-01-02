@@ -14,6 +14,8 @@ class AletheiaAuth
     end
   end
   Identity = Data.define(:subject, :grant, :expires_at)
+  # Version 3 is the shared application list. Auth adds its reserved ID for active administrators.
+  EVIDENCE_VERSION = "3"
   Evidence = Data.define(:username, :destinations, :expires_at)
   class Unavailable < StandardError; end
   class Invalid < StandardError; end
@@ -88,13 +90,13 @@ class AletheiaAuth
   end
 
   def evidence(grant, subject:)
-    response = introspect(grant, "application_shell_version" => "1")
+    response = introspect(grant, "application_shell_version" => EVIDENCE_VERSION)
     return unless response["active"] == true
 
     data = response["application_shell"]
     return unless data.is_a?(Hash) &&
       data.values_at("version", "iss", "aud", "sub", "grant_binding") ==
-        ["1", ISSUER, @registration.id, subject, Digest::SHA256.hexdigest(grant)]
+        [EVIDENCE_VERSION, ISSUER, @registration.id, subject, Digest::SHA256.hexdigest(grant)]
 
     username, ids, issued, expires = data.values_at("preferred_username", "eligible_destination_ids", "iat", "exp")
     return unless username.is_a?(String) && USERNAME.match?(username) && ids.is_a?(Array) && ids.size <= 64 &&
