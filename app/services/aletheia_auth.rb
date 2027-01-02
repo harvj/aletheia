@@ -48,12 +48,11 @@ class AletheiaAuth
     @registration = registration
   end
 
-  def authorization_url(attempt, prompt: nil)
+  def authorization_url(attempt)
     with_provider do
       client.authorization_uri(scope: ["openid"], response_type: :code, state: attempt.state,
         nonce: attempt.nonce, code_challenge_method: "S256",
-        code_challenge: Base64.urlsafe_encode64(Digest::SHA256.digest(attempt.verifier), padding: false),
-        **{ prompt: }.compact)
+        code_challenge: Base64.urlsafe_encode64(Digest::SHA256.digest(attempt.verifier), padding: false))
     end
   end
 
@@ -108,19 +107,6 @@ class AletheiaAuth
     Evidence.new(username, ids, Time.at(expires))
   end
 
-  # Auth's application logout contract: 204 is the only confirmation, and one retry is allowed.
-  def end_auth_session(grant)
-    with_provider do
-      2.times do
-        status = logout_status(grant)
-        return status == 204 if status && status < 500
-      end
-      false
-    end
-  rescue Unavailable
-    false
-  end
-
   def revoke(grant)
     post(discovery_endpoint("revocation_endpoint", "/revoke")) do |request|
       # Auth distinguishes confidential JSON revocation from its browser form.
@@ -131,15 +117,6 @@ class AletheiaAuth
   end
 
   private
-
-  def logout_status(grant)
-    response = send_post("#{ISSUER}/internal/v1/application-logout") do |request|
-      request.set_form_data(token: grant, token_type_hint: "access_token")
-    end
-    response.code.to_i
-  rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError
-    nil
-  end
 
   def introspect(grant, options = {})
     endpoint = discovery_endpoint("introspection_endpoint", "/introspect")
@@ -156,26 +133,22 @@ class AletheiaAuth
     post(endpoint) { |request| request.set_form_data(form) }
   end
 
-  def post(endpoint, &block)
+  def post(endpoint)
     with_provider do
-      response = send_post(endpoint, &block)
+      uri = URI(endpoint)
+      http = Net::HTTP.new(uri.host, uri.port, nil)
+      http.use_ssl = true
+      http.open_timeout = 2
+      http.read_timeout = 3
+      http.write_timeout = 2
+      request = Net::HTTP::Post.new(uri)
+      request.basic_auth(@registration.id, @registration.secret)
+      yield request
+      response = http.request(request)
       raise Unavailable unless response.is_a?(Net::HTTPSuccess)
 
       response.body
     end
-  end
-
-  def send_post(endpoint)
-    uri = URI(endpoint)
-    http = Net::HTTP.new(uri.host, uri.port, nil)
-    http.use_ssl = true
-    http.open_timeout = 2
-    http.read_timeout = 3
-    http.write_timeout = 2
-    request = Net::HTTP::Post.new(uri)
-    request.basic_auth(@registration.id, @registration.secret)
-    yield request
-    http.request(request)
   end
 
   def discovery_endpoint(field, fallback)

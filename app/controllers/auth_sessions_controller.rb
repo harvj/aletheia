@@ -8,6 +8,9 @@ class AuthSessionsController < ActionController::Base
     return head :no_content unless deliberate_navigation?
     return redirect_to "/" if resolve_session && @grant_active
 
+    holder = session_holder
+    return request_shared_session(holder, login: 1) if holder
+
     reset_session
     browser = SecureRandom.hex(32)
     expires = 5.minutes.from_now
@@ -16,11 +19,44 @@ class AuthSessionsController < ActionController::Base
       browser_digest: Digest::SHA256.hexdigest(browser), state: SecureRandom.hex(32),
       nonce: SecureRandom.hex(32), verifier: SecureRandom.urlsafe_base64(64), started: true, expires_at: expires)
     write_opaque_cookie(ATTEMPT_COOKIE, browser, expires)
-    prompt = "login" if cookies[REAUTHENTICATE_COOKIE]
-    redirect_to auth_provider.authorization_url(attempt, prompt:), allow_other_host: true
+    redirect_to auth_provider.authorization_url(attempt), allow_other_host: true
   rescue AletheiaAuth::Unavailable
     attempt&.destroy!
     head :service_unavailable
+  end
+
+  # Runs on the site that holds the session. The ticket works once, for 30 seconds, on the
+  # named site, in the browser whose receiver cookie matches the challenge.
+  def share
+    return head :no_content unless deliberate_navigation?
+
+    target = (AletheiaAuth::HOSTS - [request.host]).find { |host| host == params[:to] }
+    return head :bad_request unless target && params[:challenge].is_a?(String) && OPAQUE.match?(params[:challenge])
+
+    query = { login: (1 if params[:login]) }.compact
+    if (record = live_session)
+      query[:ticket] = SecureRandom.hex(32)
+      record.aletheia_session_handles.find_or_initialize_by(host: target).update!(browser_digest: params[:challenge],
+        ticket_digest: Digest::SHA256.hexdigest(query[:ticket]),
+        ticket_expires_at: [30.seconds.from_now, record.expires_at].min)
+    end
+    redirect_to "https://#{target}/auth/join?#{query.to_query}", allow_other_host: true
+  end
+
+  def join
+    return head :no_content unless deliberate_navigation?
+
+    record, token = redeem_ticket(params[:ticket], cookies[RECEIVER_COOKIE])
+    if record
+      reset_session
+      cookies.delete(RECEIVER_COOKIE, secure: true, path: "/")
+      write_opaque_cookie(SESSION_COOKIE, token, record.expires_at)
+      redirect_to "/"
+    else
+      # Without the hint, the next request shows the public page or signs in through Auth.
+      clear_hint
+      redirect_to params[:login] ? "/login" : "/"
+    end
   end
 
   def callback
@@ -50,7 +86,7 @@ class AuthSessionsController < ActionController::Base
     retire_session(previous)
     reset_session
     write_opaque_cookie(SESSION_COOKIE, token, identity.expires_at)
-    cookies.delete(REAUTHENTICATE_COOKIE, secure: true, path: "/")
+    write_hint(identity.expires_at)
     redirect_to "/"
   rescue AletheiaAuth::Invalid, ArgumentError
     head :bad_request
@@ -79,15 +115,12 @@ class AuthSessionsController < ActionController::Base
   end
 
   def destroy
-    confirmed = end_browser_sign_in(stored_session)
+    retire_session(stored_session)
+    clear_hint
     cookies.delete(SESSION_COOKIE, secure: true, path: "/")
     cookies.delete(ATTEMPT_COOKIE, secure: true, path: "/")
     reset_session
-    return redirect_to "/", status: :see_other if confirmed
-
-    # Auth may still have a session here, so the next sign-in must ask for the password.
-    write_opaque_cookie(REAUTHENTICATE_COOKIE, "1", 1.day.from_now)
-    render :logout_unconfirmed
+    redirect_to "/", status: :see_other
   end
 
   private
@@ -101,18 +134,30 @@ class AuthSessionsController < ActionController::Base
     end
   end
 
-  # Auth ends its session in this browser and every grant made from it, which signs out
-  # the other Aletheia sites here at their next check. Other browsers stay signed in.
-  def end_browser_sign_in(record)
-    return false unless record && AletheiaSession.where(id: record.id).delete_all == 1
+  def live_session
+    stored_session
+  rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError
+    nil
+  end
 
-    provider = session_provider(record)
-    return true if provider.end_auth_session(record.access_grant)
+  def redeem_ticket(ticket, browser)
+    return unless [ticket, browser].all? { |value| value.is_a?(String) && OPAQUE.match?(value) }
 
-    provider.revoke(record.access_grant)
-    false
-  rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid, ActiveSupport::MessageEncryptor::InvalidMessage
-    false
+    handle = AletheiaSessionHandle.find_by(host: request.host, ticket_digest: Digest::SHA256.hexdigest(ticket))
+    return unless handle
+
+    token = SecureRandom.hex(32)
+    handle.with_lock do
+      record = handle.aletheia_session
+      if handle.ticket_digest == Digest::SHA256.hexdigest(ticket) && handle.ticket_expires_at&.future? &&
+          ActiveSupport::SecurityUtils.secure_compare(handle.browser_digest, Digest::SHA256.hexdigest(browser)) &&
+          record.active? && record.expires_at.future?
+        handle.update!(ticket_digest: nil, ticket_expires_at: nil, token_digest: Digest::SHA256.hexdigest(token))
+        [record, token]
+      end
+    end
+  rescue ActiveRecord::RecordNotFound, ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError
+    nil
   end
 
   def retire_session(record)
@@ -127,12 +172,6 @@ class AuthSessionsController < ActionController::Base
     auth_provider.evidence(identity.grant, subject: identity.subject)&.username
   rescue AletheiaAuth::Unavailable, AletheiaAuth::Invalid
     nil
-  end
-
-  def deliberate_navigation?
-    request.headers["Sec-Fetch-Mode"].in?([nil, "navigate"]) &&
-      request.headers["Sec-Fetch-Dest"].in?([nil, "document"]) &&
-      [request.headers["Purpose"], request.headers["Sec-Purpose"]].none? { |value| value.to_s.include?("prefetch") }
   end
 
   def callback_parameters

@@ -63,7 +63,7 @@
             <% if @section == section %>
               <span aria-current="page"><%= @page_title %></span>
             <% else %>
-              <%= link_to section.capitalize, "https://#{section}.harvj.com/#{"login" if @auth_session}" %>
+              <%= link_to section.capitalize, "https://#{section}.harvj.com/" %>
             <% end %>
           <% end %>
         </div>

@@ -8,8 +8,8 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
     self.use_transactional_tests = false
 
     class Provider
-      attr_accessor :active, :calls, :username, :eligible, :outage, :evidence_outage, :on_logout
-      attr_reader :revoked, :prompt
+      attr_accessor :active, :calls, :username, :eligible, :outage, :evidence_outage
+      attr_reader :revoked
 
       def initialize(registration)
         @registration = registration
@@ -19,8 +19,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         @calls = 0
       end
 
-      def authorization_url(attempt, prompt: nil)
-        @prompt = prompt
+      def authorization_url(attempt)
         "#{AletheiaAuth::ISSUER}/authorize?#{URI.encode_www_form(state: attempt.state, redirect_uri: @registration.callback)}"
       end
 
@@ -41,13 +40,6 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         raise AletheiaAuth::Unavailable if evidence_outage
 
         AletheiaAuth::Evidence.new(username, eligible, 45.seconds.from_now) if subject == "subject"
-      end
-
-      def end_auth_session(grant)
-        return false if outage || on_logout.nil? || grant != "grant"
-
-        on_logout.call
-        true
       end
 
       def revoke(grant)
@@ -99,8 +91,6 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
         assert_select ".shell-session-panel a[href='https://auth.harvj.com/account?client_id=#{host}']", text: "User Profile"
         assert_select ".shell-session-panel a .shell-user-icon[aria-hidden=true]"
         assert_select ".shell-applications[hidden] li", count: 0
-        assert_equal (@providers.keys - [host]).map { |name| "https://#{name}/login" }.sort,
-          css_select("nav a").map { |link| link["href"] }.sort
         assert_includes response.headers["Cache-Control"], "no-store"
       end
     end
@@ -239,7 +229,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
       @providers.fetch("network.harvj.com").outage = true
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
-      assert_response :ok
+      assert_response :see_other
       assert_empty AletheiaSession.all
       get "/"
       assert_select ".shell-session", count: 0
@@ -265,7 +255,7 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
 
     test "an Auth outage at sign-in leaves no usable attempt" do
       provider = @providers.fetch("network.harvj.com")
-      provider.define_singleton_method(:authorization_url) { |_attempt, **| raise AletheiaAuth::Unavailable }
+      provider.define_singleton_method(:authorization_url) { |_attempt| raise AletheiaAuth::Unavailable }
       get "/login"
       assert_response :service_unavailable
       assert_empty AletheiaOidcAttempt.all
@@ -282,14 +272,22 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       assert_redirected_to "/"
     end
 
-    test "each site has its own session, and one logout ends them in this browser only" do
-      @providers.each_key do |host|
+    test "one sign-in counts on every site, including direct visits, and one logout ends it" do
+      sign_in
+      record = AletheiaSession.sole
+      %w[library.harvj.com intelligence.harvj.com].each do |host|
         host! host
-        sign_in
+        assert_equal 3, open_directly("/")
+        assert_select ".shell-session-name", text: "jim"
+        cookies_written = @cookies_written.join("\n")
+        refute_match(/__Host-[^\n]*domain=/i, cookies_written)
+        get "/"
+        assert_response :ok
       end
-      assert_equal [1, 1, 1], @providers.values.map(&:calls)
-      assert_equal @providers.keys.sort, AletheiaSession.pluck(:host).sort
-      assert_equal 3, AletheiaSession.distinct.count(:token_digest)
+      assert_equal [1, 0, 0], @providers.values.map(&:calls)
+      assert_equal [record], AletheiaSession.all.to_a
+      assert_equal 3, [record.token_digest, *AletheiaSessionHandle.pluck(:token_digest)].uniq.size
+      assert_empty AletheiaSessionHandle.where.not(ticket_digest: nil)
       elsewhere = AletheiaSession.create!(host: "network.harvj.com", client_id: "network.harvj.com",
         token_digest: "f" * 64, subject: "subject", encrypted_grant: AletheiaSession.encrypt("grant"),
         expires_at: 5.minutes.from_now)
@@ -298,40 +296,127 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://auth.harvj.com" }
       assert_response :unprocessable_content
-      assert_equal 4, AletheiaSession.count
-
-      # Auth revokes every grant made from this browser's Auth session.
-      @providers.fetch(request.host).on_logout = -> { @providers.each_value { |provider| provider.active = false } }
       post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://#{request.host}" }
-      assert_redirected_to "/"
-      assert AletheiaSession.exists?(elsewhere.id)
+      assert_response :see_other
+      assert_equal "grant", @providers.fetch("network.harvj.com").revoked
+      assert_equal [elsewhere], AletheiaSession.all.to_a
       @providers.each_key do |host|
         host! host
         get "/"
+        assert_response :ok
         assert_select ".shell-session", count: 0
       end
-      assert_equal [elsewhere], AletheiaSession.all.to_a
     end
 
-    test "an unconfirmed logout says so and the next sign-in asks for the password" do
+    test "login on another site joins the session, or continues to Auth when it has ended" do
       sign_in
-      get "/"
-      token = css_select("form[action='/logout'] input[name='authenticity_token']").sole["value"]
-      post "/logout", params: { authenticity_token: token }, headers: { "Origin" => "https://network.harvj.com" }
-      assert_response :ok
-      assert_select "a[href='https://auth.harvj.com/logout']"
-      assert_empty AletheiaSession.all
-      provider = @providers.fetch("network.harvj.com")
-      assert_equal "grant", provider.revoked
+      host! "library.harvj.com"
+      assert_equal 3, open_directly("/login")
+      assert_select ".shell-session-name", text: "jim"
+      assert_equal 1, AletheiaSession.count
 
+      AletheiaSession.update_all(expires_at: 1.second.ago)
+      host! "intelligence.harvj.com"
+      get "/login"
+      2.times { visit_redirect }
+      assert_redirected_to "/login"
+      visit_redirect
+      assert response.location.start_with?("#{AletheiaAuth::ISSUER}/authorize?")
+    end
+
+    test "a site with a leftover cookie picks up the next sign-in" do
       sign_in
-      assert_equal "login", provider.prompt
+      host! "library.harvj.com"
+      open_directly("/")
       AletheiaSession.delete_all
+      host! "network.harvj.com"
       sign_in
-      assert_nil provider.prompt
+      host! "library.harvj.com"
+      assert_equal 3, open_directly("/")
+      assert_select ".shell-session-name", text: "jim"
+    end
+
+    test "a stale or forged hint ends at the public page without a loop" do
+      sign_in
+      AletheiaSession.delete_all
+      host! "library.harvj.com"
+      assert_equal 3, open_directly("/")
+      assert_select ".shell-session", count: 0
+      get "/"
+      assert_response :ok
+
+      ["evil.example", "auth.harvj.com", "library.harvj.com"].each do |value|
+        reset!
+        https!
+        host! "library.harvj.com"
+        get "/", headers: { "Cookie" => "aletheia_signed_in_at=#{value}" }
+        assert_response :ok
+      end
+      get "/", headers: { "Cookie" => "aletheia_signed_in_at=network.harvj.com", "Sec-Purpose" => "prefetch" }
+      assert_response :ok
+    end
+
+    test "a shared session ticket works once, in time, on its own site and in its own browser" do
+      sign_in
+      expired = URI(request_ticket("intelligence.harvj.com")).request_uri
+      AletheiaSessionHandle.update_all(ticket_expires_at: 1.second.ago)
+      location = request_ticket("library.harvj.com")
+      assert_match(/\Ahttps:\/\/library\.harvj\.com\/auth\/join\?ticket=[0-9a-f]{64}\z/, location)
+      path = URI(location).request_uri
+
+      thief = open_session
+      thief.https!
+      thief.host! "library.harvj.com"
+      thief.get path, headers: { "Cookie" => "__Host-continuum-receiver=#{"a" * 64}" }
+      assert_nil thief.cookies["__Host-continuum-session"].presence
+      host! "intelligence.harvj.com"
+      get path
+      get expired
+      assert_empty AletheiaSessionHandle.where.not(token_digest: nil)
+
+      host! "library.harvj.com"
+      get path
+      assert_redirected_to "/"
+      digest = AletheiaSessionHandle.find_by!(host: "library.harvj.com").token_digest
+      assert digest
+      get path
+      assert_equal [digest], AletheiaSessionHandle.where.not(token_digest: nil).pluck(:token_digest)
+
+      host! "network.harvj.com"
+      { to: "evil.example", challenge: "a" * 64 }.then { |query| get "/auth/share", params: query }
+      assert_response :bad_request
+      get "/auth/share", params: { to: "library.harvj.com", challenge: "short" }
+      assert_response :bad_request
     end
 
     private
+
+    # Integration cookies ignore ports but honor hosts and domains, as a browser does.
+    def visit_redirect
+      target = URI(response.location)
+      host! target.host
+      get target.request_uri
+      (@cookies_written ||= []).concat(Array(response.headers["Set-Cookie"]))
+    end
+
+    def open_directly(path)
+      @cookies_written = []
+      get path
+      hops = 0
+      while response.redirect?
+        assert_operator hops += 1, :<, 8
+        visit_redirect
+      end
+      assert_response :ok
+      hops
+    end
+
+    def request_ticket(host)
+      host! host
+      get "/"
+      visit_redirect
+      response.location
+    end
 
     def begin_login
       get "/login"
@@ -358,7 +443,8 @@ if ENV["ALETHEIA_TEST_POSTGRES"] == "1"
       cookies_written = Array(response.headers["Set-Cookie"]).join("\n")
       assert_includes cookies_written, "__Host-continuum-session="
       assert_includes cookies_written, "secure"
-      refute_match(/domain=/i, cookies_written)
+      refute_match(/__Host-[^\n]*domain=/i, cookies_written)
+      assert_match(/^aletheia_signed_in_at=#{Regexp.escape(request.host)}; domain=harvj\.com;/, cookies_written)
     end
 
     def destinations(context)

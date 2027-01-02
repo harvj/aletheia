@@ -1,16 +1,15 @@
 # Continuum unified authentication
 
-Aletheia is one application with three canonical hostnames. Each hostname
-has its own confidential client, Auth access grant, session record and
-opaque host-only cookie. Auth supplies the single sign-in: while a person
-has an Auth session, opening any hostname's `/login` signs them in there
-without a prompt. Auth registrations, callback URLs, credential profiles
+Aletheia is one application with one sign-in on three canonical hostnames.
+One PostgreSQL session record owns the verified identity, expiry and Auth
+access grant. Each hostname gets its own opaque host-only cookie for that
+record. Only the client of the hostname that signed in exchanges, introspects
+and revokes the grant. Auth registrations, callback URLs, credential profiles
 and administrator MFA are unchanged.
 
-Releases before this change shared one session record between the three
-hostnames. The browser handoff that set it up added six script-driven
-blank pages to almost every sign-in, because the session lasts at most
-five minutes.
+Earlier releases handed the session to all three hostnames during sign-in,
+through six script-driven blank pages. A hostname now picks the session up
+when it is first opened.
 
 ## Cookie and application boundary
 
@@ -28,7 +27,7 @@ each session handle with its exact canonical host. An unrelated sibling
 server receives no Continuum cookie and cannot set the required host-only
 cookie on a Continuum host.
 
-## Sign-in, navigation and logout
+## Sign-in
 
 `/login` creates the state, nonce and PKCE attempt, binds it to the browser
 with a host-only attempt cookie and redirects to Auth. The verified callback
@@ -36,33 +35,44 @@ consumes the attempt once, creates the session and redirects to `/`. With an
 Auth session in place, the browser follows three redirects and draws only
 the destination page. `/login` with a live session is a single redirect.
 
-While signed in, the navigation links open the other hostnames' `/login`.
-A direct visit to another hostname's public root does not sign in there, so
-it stays anonymous until a deliberate sign-in on that hostname.
+## Picking up the session on another hostname
 
-Logout is CSRF protected and covers this browser only. Aletheia deletes its
-session, then sends Auth's
-[application logout](https://github.com/harvj/auth/blob/main/docs/integrations/application-logout.md)
-request with the session's access token. Auth ends its session in this
-browser and revokes the grants made from it, so the other two hostnames sign
-out at their next grant check. Other browsers stay signed in.
+Sign-in also sets `aletheia_signed_in_at` on `harvj.com`, with the same
+expiry as the session. It holds only the hostname that signed in. Other
+harvj.com applications can read, change or remove it, so it is a hint and
+never evidence: a forged value causes at most one round of redirects.
 
-Auth accepts the request only from clients listed in its protected
-`application_logout_clients` setting. All three Aletheia clients must be
-listed before release. If Auth does not confirm the logout, or the local
-session has already expired, Aletheia says so and the next sign-in on that
-hostname asks for the password (`prompt=login`). The other hostnames can
-then stay signed in until their own session expires, within five minutes.
+When a hostname has the hint and no live session, opening `/` or `/login`
+follows three redirects:
 
-The `aletheia_session_handles` table and the handoff columns on
-`aletheia_oidc_attempts` are unused. They remain so that an application
-rollback needs no migration.
+1. The hostname sets a short-lived host-only receiver cookie and sends its
+   SHA-256 challenge to `/auth/share` on the hinted hostname.
+2. That hostname checks its own session cookie, then returns a random ticket
+   to `/auth/join`. Only canonical Aletheia hostnames are accepted.
+3. `/auth/join` redeems the ticket, sets a new session cookie and opens `/`.
+
+A ticket works once, for 30 seconds, on one hostname, and only in the browser
+whose receiver cookie matches the challenge. It appears in a URL, like an
+OIDC code, and is useless without that cookie. Only its digest is stored.
+`/` verifies the session with Auth before showing it. If there is no session
+to share, the hint is removed and `/` stays public or `/login` continues to
+Auth. Visitors without the hint are never redirected.
+
+## Logout
+
+Logout is CSRF protected. It deletes the shared record, which ends the
+session on all three hostnames in this browser at once, and revokes the
+grant. Other browsers and the Auth session are unaffected. During an issuer
+outage the session still ends immediately, and the grant remains bounded by
+its short expiry.
+
+The handoff columns on `aletheia_oidc_attempts` are unused. They remain so
+that an application rollback needs no migration.
 
 ## Qualification boundary
 
-The text below records the qualification of the earlier shared session. A
-release with separate sessions needs its CT-01 and CT-02 evidence reviewed
-again.
+The text below records the qualification of the earlier browser handoff. A
+release with this one needs its CT-01 and CT-02 evidence reviewed again.
 
 The signed CT-01 disposition for the earlier release requires separate
 sessions. The unified candidate needs a forward Continuum-only signed

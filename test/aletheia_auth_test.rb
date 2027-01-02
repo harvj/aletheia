@@ -61,28 +61,6 @@ class AletheiaAuthTest < ActiveSupport::TestCase
     assert_equal({ "token" => "opaque-test-grant", "token_type_hint" => "access_token" }, JSON.parse(request.body))
   end
 
-  test "application logout is confirmed only by 204 and is retried once" do
-    { [204] => [true, 1], [503, 204] => [true, 2], [503, 503] => [false, 2], [409] => [false, 1], [403] => [false, 1],
-      [nil, 204] => [true, 2] }.each do |statuses, (confirmed, attempts)|
-      requests = []
-      http = Net::HTTP.new("auth.harvj.com", 443)
-      http.define_singleton_method(:request) do |request|
-        requests << request
-        status = statuses[requests.size - 1]
-        raise Net::ReadTimeout unless status
-
-        Net::HTTPResponse.new("1.1", status.to_s, "")
-      end
-
-      assert_equal confirmed, Net::HTTP.stub(:new, http) { @auth.end_auth_session("opaque-test-grant") }, statuses.inspect
-      assert_equal attempts, requests.size
-      assert_equal "/internal/v1/application-logout", requests.last.path
-      assert_equal "Basic #{Base64.strict_encode64('client:test-only')}", requests.last["Authorization"]
-      assert_equal "token=opaque-test-grant&token_type_hint=access_token", requests.last.body
-      assert_nil requests.last["Origin"]
-    end
-  end
-
   test "client verifies a signed ID token before returning an opaque token and local deadline" do
     key = OpenSSL::PKey::RSA.generate(2048)
     kid = "test-key"
